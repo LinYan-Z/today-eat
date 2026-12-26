@@ -1,0 +1,24 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment settings and SQLite data
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Runtime uploads
+/static/images/dishes/
+
+# Local Windows launcher, backup, and tooling
+/start.bat
+/start.bat.bak
+/LO-windows/
+Thumbs.db
+.DS_Store
