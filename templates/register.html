@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}注册 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container narrow">
+    <div class="card" style="padding:34px">
+        <h1 style="font-size:23px;font-weight:600;text-align:center;margin-bottom:6px">创建账号</h1>
+        <p style="text-align:center;color:var(--text2);margin-bottom:26px">注册后即可记录用餐、生成专属月账单</p>
+
+        <form id="regForm">
+            <div class="field">
+                <label>账号</label>
+                <input class="input" id="username" placeholder="至少 3 位字符">
+            </div>
+            <div class="field">
+                <label>昵称</label>
+                <input class="input" id="nickname" placeholder="别人看到的名字，如「干饭小王」">
+            </div>
+            <div class="field">
+                <label>密码</label>
+                <input class="input" type="password" id="password" placeholder="至少 6 位">
+            </div>
+            <div class="field">
+                <label>确认密码</label>
+                <input class="input" type="password" id="password2" placeholder="再输入一次密码">
+            </div>
+            <button class="btn btn-primary btn-block btn-lg" type="submit">注 册</button>
+        </form>
+
+        <div style="text-align:center;margin-top:18px;color:var(--text2);font-size:13px">
+            已有账号？<a href="/login" style="color:var(--brand)">去登录</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+document.getElementById('regForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const nickname = document.getElementById('nickname').value.trim() || username;
+    const password = document.getElementById('password').value;
+    const password2 = document.getElementById('password2').value;
+
+    if (username.length < 3) { toast('账号至少 3 位', 'err'); return; }
+    if (password.length < 6) { toast('密码至少 6 位', 'err'); return; }
+    if (password !== password2) { toast('两次输入的密码不一致', 'err'); return; }
+
+    const res = await post('/api/register', { username, nickname, password });
+    if (res && res.code === 0) {
+        toast('注册成功', 'ok');
+        setTimeout(() => location.href = '/', 700);
+    } else if (res) {
+        toast(res.msg, 'err');
+    }
+});
+</script>
+{% endblock %}

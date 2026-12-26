@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}排行榜 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>🏆 食堂排行榜</h1>
+        <p>数据来自全部用户的真实评价与用餐记录</p>
+    </div>
+
+    <div class="chip-row" style="margin-bottom:20px" id="tabRow">
+        <button class="chip active" data-type="rating">⭐ 好评榜</button>
+        <button class="chip" data-type="hot">🔥 热门榜</button>
+        <button class="chip" data-type="canteen">🏪 窗口榜</button>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+        <div id="list"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+let type = 'rating';
+
+async function load() {
+    const res = await api('/api/ranking?type=' + type);
+    if (!res || res.code !== 0) return;
+    const data = res.data;
+
+    if (!data.length) {
+        document.getElementById('list').innerHTML =
+            '<div class="empty"><div class="e-icon">📊</div><p>暂无数据</p></div>';
+        return;
+    }
+
+    if (type === 'rating') {
+        const max = Math.max(...data.map(d => Number(d.avg_rating)));
+        document.getElementById('list').innerHTML = data.map((d, i) => `
+            <div class="rank-item" style="cursor:pointer" onclick="location.href='/dish/${d.id}'" title="点击查看菜品详情">
+                <div class="rank-no ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div>
+                <div class="rank-thumb">${dishImage(d)}</div>
+                <div class="rank-main">
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <a href="/dish/${d.id}" style="font-weight:500" onclick="event.stopPropagation()">${esc(d.name)}</a>
+                        <span class="tag">${esc(d.canteen_name)}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text3);margin-top:2px">
+                        ${d.review_count} 条评价 · ${price(d.price)}
+                    </div>
+                    <div class="rank-bar"><i style="width:${Number(d.avg_rating) / max * 100}%"></i></div>
+                </div>
+                <div style="text-align:right;white-space:nowrap">
+                    <div style="font-size:19px;font-weight:600;color:var(--amber)">${d.avg_rating}</div>
+                    <div style="font-size:11px;color:var(--text3)">分</div>
+                </div>
+            </div>`).join('');
+    } else if (type === 'hot') {
+        const max = Math.max(...data.map(d => d.eat_count));
+        document.getElementById('list').innerHTML = data.map((d, i) => `
+            <div class="rank-item" style="cursor:pointer" onclick="location.href='/dish/${d.id}'" title="点击查看菜品详情">
+                <div class="rank-no ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div>
+                <div class="rank-thumb">${dishImage(d)}</div>
+                <div class="rank-main">
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <a href="/dish/${d.id}" style="font-weight:500" onclick="event.stopPropagation()">${esc(d.name)}</a>
+                        <span class="tag">${esc(d.canteen_name)}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text3);margin-top:2px">
+                        累计消费 ${price(d.total_amount)}
+                    </div>
+                    <div class="rank-bar"><i style="width:${d.eat_count / max * 100}%"></i></div>
+                </div>
+                <div style="text-align:right;white-space:nowrap">
+                    <div style="font-size:19px;font-weight:600;color:var(--brand)">${d.eat_count}</div>
+                    <div style="font-size:11px;color:var(--text3)">人次</div>
+                </div>
+            </div>`).join('');
+    } else {
+        const max = Math.max(...data.map(d => Number(d.avg_rating) || 0)) || 1;
+        document.getElementById('list').innerHTML = data.map((d, i) => `
+            <div class="rank-item" style="cursor:pointer" onclick="location.href='/dishes?canteen=${d.id}'" title="点击查看该窗口的全部菜品">
+                <div class="rank-no ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div>
+                <div class="rank-main">
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <b>${esc(d.name)}</b>
+                        <span class="tag gray">${esc(d.location)}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text3);margin-top:2px">
+                        ${d.dish_count} 道菜 · ${d.review_count} 条评价
+                    </div>
+                    <div class="rank-bar"><i style="width:${(Number(d.avg_rating) || 0) / max * 100}%"></i></div>
+                </div>
+                <div style="text-align:right;white-space:nowrap">
+                    <div style="font-size:19px;font-weight:600;color:var(--amber)">${d.avg_rating || '—'}</div>
+                    <div style="font-size:11px;color:var(--text3)">分</div>
+                </div>
+            </div>`).join('');
+    }
+}
+
+document.getElementById('tabRow').addEventListener('click', e => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    document.querySelectorAll('#tabRow .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    type = btn.dataset.type;
+    load();
+});
+
+load();
+</script>
+{% endblock %}

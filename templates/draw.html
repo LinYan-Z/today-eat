@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block title %}抽签 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>🎲 今天吃点啥，让转盘决定</h1>
+        <p>选好条件点开始，抽中后点「就吃这个」即可自动记入你的用餐记录和月账单</p>
+    </div>
+
+    <div class="two-col">
+        <!-- 左侧：转盘 -->
+        <div class="card" style="text-align:center">
+            <div class="wheel-wrap">
+                <div class="wheel-pointer"></div>
+                <div class="wheel" id="wheel"></div>
+                <div class="wheel-center" id="spinBtn" title="开始抽签">点击<br>抽签</div>
+            </div>
+            <div id="poolTip" style="margin-top:16px;color:var(--text3);font-size:13px">
+                共 <b id="poolCount">--</b> 道菜符合条件
+            </div>
+
+            <!-- 抽签结果浮窗（抽中后弹出，不再往页面下方滑） -->
+            <div class="draw-modal" id="resultModal">
+                <div class="draw-modal-card" id="resultModalBody"></div>
+            </div>
+        </div>
+
+        <!-- 右侧：筛选条件 -->
+        <div class="card">
+            <div class="card-title"><span class="dot"></span>抽签条件</div>
+
+            <div class="field">
+                <label>抽签模式</label>
+                <div class="chip-row" id="modeRow">
+                    <button class="chip active" data-mode="random">🎲 随机</button>
+                    <button class="chip" data-mode="fav">⭐ 我的收藏</button>
+                    <button class="chip" data-mode="rating">👍 好评优先</button>
+                </div>
+            </div>
+
+            <div class="field">
+                <label>食堂窗口</label>
+                <div id="canteenPicker"></div>
+            </div>
+
+            <div class="field">
+                <label>适合餐次</label>
+                <select class="input" id="fMeal">
+                    <option value="">不限</option>
+                    <option value="早">早餐</option>
+                    <option value="午">午餐</option>
+                    <option value="晚">晚餐</option>
+                    <option value="夜宵">夜宵</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label>餐品分类</label>
+                <select class="input" id="fCategory">
+                    <option value="">不限</option>
+                    <option>中餐</option><option>快餐</option><option>饮品</option>
+                    <option>甜品</option><option>小吃</option><option>素食</option>
+                </select>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-bottom:16px">
+                <input type="checkbox" id="fAvoid"> 排除被标记「踩雷」的菜
+            </label>
+
+            <button class="btn btn-outline btn-block" id="resetBtn">重置条件</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const wheelEl = document.getElementById('wheel');
+let rotateTo = null;
+let pool = [];          // 转盘上的菜品
+let current = null;     // 当前抽中的菜
+let spinning = false;
+
+/* 读取 URL 预设模式，如 /draw?mode=rating */
+const preset = new URLSearchParams(location.search).get('mode');
+let mode = preset || 'random';
+
+/* ---------- 收集筛选条件 ---------- */
+let canteenPick = { get: () => '', reset: () => {} };
+function collect() {
+    const p = { mode: mode };
+    const c = canteenPick.get();
+    if (c) p.canteen_ids = c;
+    const m = document.getElementById('fMeal').value;
+    if (m) p.meal_type = m;
+    const cat = document.getElementById('fCategory').value;
+    if (cat) p.category = cat;
+    if (document.getElementById('fAvoid').checked) p.exclude_avoid = 1;
+    return p;
+}
+
+function dishParams() {
+    const p = collect();
+    const q = new URLSearchParams();
+    ['canteen_ids', 'category', 'meal_type'].forEach(k => {
+        if (p[k]) q.append(k, p[k]);
+    });
+    if (p.exclude_avoid) q.append('exclude_avoid', 1);
+    return q.toString();
+}
+
+/* ---------- 加载转盘候选池 ---------- */
+async function loadPool() {
+    const res = await api('/api/dishes?' + dishParams());
+    if (!res || res.code !== 0) { pool = []; return; }
+    let list = res.data;
+    if (mode === 'fav') {
+        // 我的收藏模式：转盘池 = 收藏与当前筛选的交集；未登录则池子为空
+        const favRes = await api('/api/favorites');
+        if (favRes && favRes.code === 0) {
+            const ids = new Set(favRes.data.map(d => d.id));
+            list = list.filter(d => ids.has(d.id));
+        } else {
+            list = [];
+        }
+    }
+    document.getElementById('poolCount').textContent = list.length;
+    pool = list.slice(0, 16);   // 最多上盘 16 个扇区，匹配多少显示多少
+    if (pool.length === 0) {
+        wheelEl.innerHTML = '';
+        rotateTo = null;
+        return;
+    }
+    rotateTo = buildWheel(wheelEl, pool);
+}
+
+/* ---------- 抽签 ---------- */
+const spinBtn = document.getElementById('spinBtn');
+const resultModal = document.getElementById('resultModal');
+
+async function draw() {
+    if (spinning) return;
+    if (pool.length === 0) { toast('没有符合条件的菜品', 'err'); return; }
+
+    spinning = true;
+    spinBtn.classList.add('disabled');
+    resultModal.classList.remove('show');
+
+    const res = await post('/api/draw', collect());
+    if (!res || res.code !== 0) {
+        spinning = false;
+        spinBtn.classList.remove('disabled');
+        if (res) toast(res.msg, 'err');
+        return;
+    }
+    current = res.data.dish;
+
+    // 保证抽中的菜一定出现在转盘上
+    let idx = pool.findIndex(d => d.id === current.id);
+    if (idx < 0) {
+        idx = Math.floor(Math.random() * pool.length);
+        pool[idx] = current;
+        rotateTo = buildWheel(wheelEl, pool);
+    }
+
+    if (rotateTo) rotateTo(idx);
+
+    // 等转盘动画结束再弹结果
+    setTimeout(() => {
+        showResult(res.data);
+        spinning = false;
+        spinBtn.classList.remove('disabled');
+    }, 4100);
+}
+
+function closeModal() { resultModal.classList.remove('show'); }
+window.closeModal = closeModal;
+
+function showResult(data) {
+    const d = data.dish;
+    document.getElementById('resultModalBody').innerHTML = `
+        <button class="draw-modal-close" onclick="closeModal()" title="关闭">✕</button>
+        <div class="draw-modal-head">🎉 恭喜抽中</div>
+        <div class="result-card" style="margin:0">
+            <div class="result-hero">${dishImage(d)}</div>
+            <div class="result-name">${esc(d.name)}</div>
+            <div class="result-reason">💡 ${esc(data.reason)}</div>
+            <div class="result-price">${price(d.price)}</div>
+            <div class="result-meta">
+                ${esc(d.canteen_location)} · ${esc(d.canteen_name)} · ${esc(d.category || '中餐')} · ${d.calories || 0} 千卡 ·
+                ${d.review_count ? '★ ' + d.avg_rating + '（' + d.review_count + '条）' : '暂无评价'}
+            </div>
+            <div class="result-actions">
+                <button class="btn btn-cta btn-lg" id="eatBtn">✅ 就吃这个</button>
+                <button class="btn btn-outline" id="againBtn">🔄 再抽一次</button>
+                <a class="btn btn-outline" href="/dish/${d.id}">详情</a>
+            </div>
+            <div style="margin-top:8px;font-size:12px;color:var(--text3)">
+                当前时段记为「${esc(data.meal_type)}」，点「就吃这个」会自动写入用餐记录
+            </div>
+        </div>`;
+
+    resultModal.classList.add('show');
+    document.getElementById('eatBtn').onclick = () => eatThis(d);
+    document.getElementById('againBtn').onclick = () => draw();
+}
+
+/* ---------- 「就吃这个」：一键写入用餐记录 ---------- */
+async function eatThis(d) {
+    const res = await post('/api/records', { dish_id: d.id });
+    if (res && res.code === 0) {
+        closeModal();
+        toast('已记入用餐记录：' + d.name, 'ok');
+    }
+}
+
+/* ---------- 事件绑定 ---------- */
+spinBtn.onclick = draw;
+resultModal.addEventListener('click', e => { if (e.target === resultModal) closeModal(); });
+
+document.getElementById('modeRow').addEventListener('click', e => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    document.querySelectorAll('#modeRow .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    loadPool();
+});
+
+document.getElementById('fMeal').addEventListener('change', loadPool);
+document.getElementById('fCategory').addEventListener('change', loadPool);
+document.getElementById('fAvoid').addEventListener('change', loadPool);
+
+document.getElementById('resetBtn').onclick = () => {
+    canteenPick.reset();
+    ['fMeal', 'fCategory'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('fAvoid').checked = false;
+    loadPool();
+};
+
+/* ---------- 初始化 ---------- */
+(async function init() {
+    // 食堂窗口多选：北山苑/汇百味可整体勾选，窗口可单独多选
+    canteenPick = await initCanteenPicker('canteenPicker', loadPool);
+    // 同步预设模式高亮
+    if (preset) {
+        document.querySelectorAll('#modeRow .chip').forEach(c => {
+            c.classList.toggle('active', c.dataset.mode === preset);
+        });
+    }
+    await loadPool();
+})();
+</script>
+{% endblock %}

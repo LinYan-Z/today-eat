@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}个人中心 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>👤 个人中心</h1>
+        <p>你的用餐数据总览</p>
+    </div>
+
+    <div class="two-col">
+        <div>
+            <section class="grid-stat" style="margin-bottom:22px">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#FFF3ED">💰</div>
+                    <div><div class="stat-num" id="sTotal">--</div><div class="stat-label">本月支出</div></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#E6F4FF">🍚</div>
+                    <div><div class="stat-num" id="sCount">--</div><div class="stat-label">本月用餐</div></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon" style="background:#E8F8E4">❤️</div>
+                    <div><div class="stat-num" id="sFav">--</div><div class="stat-label">收藏菜品</div></div>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-title"><span class="dot"></span>最近 8 顿</div>
+                <div id="recent" style="margin:-22px"></div>
+            </section>
+        </div>
+
+        <div class="card">
+            <div style="text-align:center;padding:10px 0 20px">
+                <div class="avatar" style="width:74px;height:74px;font-size:30px;margin:0 auto 12px;
+                     background:{{ user['avatar_color'] }}">{{ user['nickname'][0] }}</div>
+                <div style="font-size:19px;font-weight:600">{{ user['nickname'] }}</div>
+                <div style="color:var(--text3);font-size:13px">@{{ user['username'] }}</div>
+                <div style="color:var(--text3);font-size:12px;margin-top:6px">
+                    注册于 {{ user['created_at'][:10] }}
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+                <a class="btn btn-outline btn-block" href="#myReviews">💬 我的评论</a>
+                <a class="btn btn-outline btn-block" href="/bill">📊 查看月账单</a>
+                <a class="btn btn-outline btn-block" href="/records">📝 我的用餐记录</a>
+                <a class="btn btn-outline btn-block" href="/favorites">❤️ 我的收藏</a>
+                <a class="btn btn-outline btn-block" href="/draw">🎲 去抽签</a>
+                <a class="btn btn-outline btn-block" href="/logout">退出登录</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 我的评论 -->
+    <section class="card" id="myReviews" style="margin-top:22px">
+        <div class="card-title"><span class="dot"></span>我的评论 <span id="myReviewCount"
+             style="font-size:12px;color:var(--text3);margin-left:auto"></span></div>
+        <div id="myReviews" style="margin:-22px"><div class="empty"><p>加载中…</p></div></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(async function () {
+    const [ov, fav, recs] = await Promise.all([
+        api('/api/overview'), api('/api/favorites'), api('/api/records')
+    ]);
+    if (ov && ov.code === 0) {
+        document.getElementById('sTotal').textContent = price(ov.data.month_total);
+        document.getElementById('sCount').textContent = ov.data.month_count + ' 顿';
+    }
+    if (fav && fav.code === 0) document.getElementById('sFav').textContent = fav.data.length + ' 道';
+
+    if (recs && recs.code === 0 && recs.data.length) {
+        document.getElementById('recent').innerHTML = recs.data.slice(0, 8).map(r => `
+            <div class="record-item">
+                <div class="record-icon">${dishImage(r)}</div>
+                <div class="record-main">
+                    <div class="record-name">${esc(r.dish_name)}</div>
+                    <div class="record-sub">${esc(r.meal_type)} · ${esc(String(r.eaten_at).slice(0, 16))}</div>
+                </div>
+                <div class="record-price">${price(r.price)}</div>
+            </div>`).join('');
+    } else {
+        document.getElementById('recent').innerHTML =
+            '<div class="empty"><p>还没有用餐记录</p></div>';
+    }
+
+    // 我的评论
+    const mrv = await api('/api/my/reviews');
+    const box = document.getElementById('myReviews');
+    if (mrv && mrv.code === 0 && mrv.data.length) {
+        document.getElementById('myReviewCount').textContent = mrv.data.length + ' 条';
+        box.innerHTML = mrv.data.map(r => `
+            <div class="record-item">
+                <div class="record-main" style="flex:1">
+                    <div class="record-name">
+                        <a href="/dish/${r.dish_id}" style="color:inherit">${esc(r.dish_name)}</a>
+                        ${starsHTML(r.rating)}
+                        ${r.is_avoid ? '<span class="tag red">踩雷</span>' : ''}
+                    </div>
+                    <div class="record-sub">${esc(r.content) || '<i style="color:var(--text3)">未填写评价内容</i>'}
+                        · ${esc(String(r.created_at).slice(0, 10))}</div>
+                </div>
+                <button class="btn btn-outline" style="padding:5px 12px;font-size:13px"
+                        onclick="delMyReview(${r.id})">删除</button>
+            </div>`).join('');
+    } else {
+        box.innerHTML = '<div class="empty"><p>还没有发表过评论，去菜品详情页说说你的想法吧</p></div>';
+        document.getElementById('myReviewCount').textContent = '0 条';
+    }
+})();
+
+window.delMyReview = async function (id) {
+    if (!confirm('确定删除这条评论吗？')) return;
+    const res = await del('/api/reviews/' + id);
+    if (res && res.code === 0) {
+        toast('已删除', 'ok');
+        // 重新加载评论列表
+        const mrv = await api('/api/my/reviews');
+        const box = document.getElementById('myReviews');
+        const cnt = document.getElementById('myReviewCount');
+        if (mrv && mrv.code === 0 && mrv.data.length) {
+            cnt.textContent = mrv.data.length + ' 条';
+            box.innerHTML = mrv.data.map(r => `
+                <div class="record-item">
+                    <div class="record-main" style="flex:1">
+                        <div class="record-name">
+                            <a href="/dish/${r.dish_id}" style="color:inherit">${esc(r.dish_name)}</a>
+                            ${starsHTML(r.rating)}
+                            ${r.is_avoid ? '<span class="tag red">踩雷</span>' : ''}
+                        </div>
+                        <div class="record-sub">${esc(r.content) || '<i style="color:var(--text3)">未填写评价内容</i>'}
+                            · ${esc(String(r.created_at).slice(0, 10))}</div>
+                    </div>
+                    <button class="btn btn-outline" style="padding:5px 12px;font-size:13px"
+                            onclick="delMyReview(${r.id})">删除</button>
+                </div>`).join('');
+        } else {
+            box.innerHTML = '<div class="empty"><p>还没有发表过评论，去菜品详情页说说你的想法吧</p></div>';
+            cnt.textContent = '0 条';
+        }
+    } else if (res) toast(res.msg, 'err');
+};
+</script>
+{% endblock %}

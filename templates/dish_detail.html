@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}菜品详情 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container" id="app" data-dish-id="{{ dish_id }}">
+    <div id="content">
+        <div class="empty"><div class="e-icon">🍽️</div><p>加载中…</p></div>
+    </div>
+</div>
+
+<!-- 图片放大查看 -->
+<div id="imgViewer" style="display:none;position:fixed;inset:0;z-index:300;
+     background:rgba(0,0,0,.88);place-items:center;cursor:zoom-out" title="点击任意处关闭">
+    <img src="" alt="原图" style="max-width:64vw;max-height:76vh;border-radius:10px;
+         box-shadow:0 20px 60px rgba(0,0,0,.5)">
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const dishId = document.getElementById('app').dataset.dishId;
+let isFav = 0;
+let me = null;   // 当前登录用户 {id, role}，未登录为 null
+
+async function load() {
+    const res = await api('/api/dishes/' + dishId);
+    if (!res || res.code !== 0) return;
+    me = res.data.me;          // 后端随详情返回当前用户 id/role
+    const d = res.data.dish;
+    isFav = res.data.is_fav;
+    const meRes = await api('/api/me');
+    const loggedIn = meRes && meRes.code === 0 && meRes.data;
+
+    const ratingText = d.review_count
+        ? `${Number(d.avg_rating).toFixed(1)} 分 · ${d.review_count} 条评价`
+        : '暂无评价';
+
+    document.getElementById('content').innerHTML = `
+        <div class="detail-hero">${dishImage(d)}</div>
+
+        <div class="two-col">
+            <div>
+                <div class="card">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+                        <div>
+                            <h1 style="font-size:26px;font-weight:600;margin-bottom:8px">${esc(d.name)}</h1>
+                            <div style="color:var(--text2);margin-bottom:10px">
+                                🏪 ${esc(d.canteen_name)} · ${esc(d.canteen_location)} ${esc(d.canteen_floor)}
+                            </div>
+                            <div>${tagsHTML(d.tags)}</div>
+                        </div>
+                        <div style="text-align:right">
+                            <div style="font-size:32px;font-weight:600;color:var(--brand)">${price(d.price)}</div>
+                            <div style="font-size:13px;color:var(--text3)">${d.calories || 0} 千卡</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+                        <div style="color:var(--text2);line-height:1.8">${esc(d.description || '暂无描述')}</div>
+                    </div>
+
+                    <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap">
+                        <button class="btn btn-success" id="eatBtn">✅ 就吃这个</button>
+                        <button class="btn ${isFav ? 'btn-danger' : 'btn-outline'}" id="favBtn">
+                            ${isFav ? '💔 取消收藏' : '❤️ 收藏'}
+                        </button>
+                        <a class="btn btn-outline" href="/draw">🎲 换个抽签</a>
+                        ${loggedIn ? `<a class="btn btn-outline" href="/admin/dish_form?id=${d.id}">✏️ 编辑菜品</a>` : ''}
+                    </div>
+                </div>
+
+                <!-- 评论区 -->
+                <div class="card" style="margin-top:20px">
+                    <div class="card-title"><span class="dot"></span>大家怎么说（${d.review_count} 条）
+                        <span style="font-size:12px;color:var(--amber);margin-left:auto">${ratingText}</span>
+                    </div>
+
+                    <!-- 发表评价 -->
+                    <div style="background:#FAFBFC;border-radius:10px;padding:16px;margin-bottom:18px">
+                        <div style="font-size:13px;color:var(--text2);margin-bottom:8px">我的评分</div>
+                        <div class="star-picker" id="starPicker">
+                            ${[1,2,3,4,5].map(i => `<span data-v="${i}">★</span>`).join('')}
+                        </div>
+                        <textarea class="input" id="rvContent" style="margin-top:10px"
+                                  placeholder="说说味道、分量、性价比…（选填）"></textarea>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;
+                                      color:var(--text2);margin:10px 0">
+                            <input type="checkbox" id="rvAvoid"> 标记为「踩雷」，提醒别人别点
+                        </label>
+                        <button class="btn btn-primary" id="rvSubmit">发布评价</button>
+                    </div>
+
+                    <div id="reviewList"></div>
+                </div>
+            </div>
+
+            <!-- 侧栏：营养与推荐 -->
+            <div class="card">
+                <div class="card-title"><span class="dot"></span>菜品信息</div>
+                <table style="width:100%;font-size:14px">
+                    <tr><td style="color:var(--text3);padding:7px 0">价格</td>
+                        <td style="text-align:right;font-weight:600;color:var(--brand)">${price(d.price)}</td></tr>
+                    <tr><td style="color:var(--text3);padding:7px 0">估算热量</td>
+                        <td style="text-align:right">${d.calories || 0} 千卡</td></tr>
+                    <tr><td style="color:var(--text3);padding:7px 0">适合餐次</td>
+                        <td style="text-align:right">${esc(d.meal_types || '不限')}</td></tr>
+                    <tr><td style="color:var(--text3);padding:7px 0">综合评分</td>
+                        <td style="text-align:right">${d.review_count ? d.avg_rating + ' ★' : '—'}</td></tr>
+                    <tr><td style="color:var(--text3);padding:7px 0">踩雷标记</td>
+                        <td style="text-align:right;color:${d.avoid_count ? 'var(--danger)' : 'var(--text2)'}">
+                            ${d.avoid_count || 0} 次</td></tr>
+                </table>
+                <div style="margin-top:16px;padding:12px;background:var(--brand-light);border-radius:10px;
+                            font-size:12.5px;color:var(--brand-dark);line-height:1.7">
+                    💡 这里展示的是真实菜品与实拍图。如需修改菜品信息或更换图片，登录后点击「✏️ 编辑菜品」即可。
+                </div>
+            </div>
+        </div>`;
+
+    renderReviews(res.data.reviews);
+    bindEvents(d);
+}
+
+function renderReviews(reviews) {
+    const box = document.getElementById('reviewList');
+    if (!reviews.length) {
+        box.innerHTML = '<div class="empty"><p style="margin:0">还没有人评价，来做第一个吧</p></div>';
+        return;
+    }
+    box.innerHTML = reviews.map(r => {
+        // 删除权限：本人可删自己的；管理员可删任何人的
+        const canDel = me && (me.id === r.user_id || me.role === 'admin');
+        return `
+        <div class="review-item">
+            <div class="review-head">
+                <div class="avatar" style="width:30px;height:30px;font-size:12px;background:${esc(r.avatar_color)}">
+                    ${esc(r.nickname[0])}
+                </div>
+                <b style="font-size:14px">${esc(r.nickname)}</b>
+                ${starsHTML(r.rating)}
+                ${r.is_avoid ? '<span class="tag red">踩雷</span>' : ''}
+                ${me && me.role === 'admin' && me.id !== r.user_id ? '<span class="tag" style="background:#F3EDFD;color:#7048E8">管理</span>' : ''}
+                <span class="review-time">${esc(String(r.created_at).slice(0, 10))}</span>
+                ${canDel ? `<button class="btn btn-outline" style="margin-left:auto;padding:3px 10px;font-size:12px"
+                                onclick="delReview(${r.id})">删除</button>` : ''}
+            </div>
+            <div class="review-body">${esc(r.content) || '<span style="color:var(--text3)">该用户未填写评价内容</span>'}</div>
+        </div>`;
+    }).join('');
+}
+
+window.delReview = async function (id) {
+    if (!confirm('确定删除这条评价吗？')) return;
+    const res = await del('/api/reviews/' + id);
+    if (res && res.code === 0) { toast(res.msg, 'ok'); load(); }
+    else if (res) toast(res.msg, 'err');
+};
+
+function bindEvents(d) {
+    // 大图点击放大：查看原图（点击任意处关闭）
+    const heroImg = document.querySelector('.detail-hero img');
+    if (heroImg) {
+        heroImg.style.cursor = 'zoom-in';
+        heroImg.title = '点击查看原图';
+        heroImg.addEventListener('click', () => {
+            const v = document.getElementById('imgViewer');
+            v.querySelector('img').src = heroImg.src;
+            v.style.display = 'grid';
+        });
+    }
+    // 关闭放大层
+    const viewer = document.getElementById('imgViewer');
+    viewer.addEventListener('click', () => { viewer.style.display = 'none'; });
+    // 星级选择
+    let myRating = 5;
+    const picker = document.getElementById('starPicker');
+    function paint(v) {
+        picker.querySelectorAll('span').forEach(s =>
+            s.classList.toggle('on', Number(s.dataset.v) <= v));
+    }
+    paint(5);
+    picker.addEventListener('click', e => {
+        if (e.target.tagName !== 'SPAN') return;
+        myRating = Number(e.target.dataset.v);
+        paint(myRating);
+    });
+
+    // 发布评价
+    document.getElementById('rvSubmit').onclick = async () => {
+        const res = await post('/api/reviews', {
+            dish_id: d.id,
+            rating: myRating,
+            content: document.getElementById('rvContent').value,
+            is_avoid: document.getElementById('rvAvoid').checked ? 1 : 0
+        });
+        if (res && res.code === 0) {
+            toast('评价已发布', 'ok');
+            load();
+        }
+    };
+
+    // 就吃这个
+    document.getElementById('eatBtn').onclick = async () => {
+        const res = await post('/api/records', { dish_id: d.id });
+        if (res && res.code === 0) toast('已记入用餐记录', 'ok');
+    };
+
+    // 收藏 / 取消收藏
+    document.getElementById('favBtn').onclick = async () => {
+        if (isFav) {
+            const res = await del('/api/favorites/' + d.id);
+            if (res && res.code === 0) { toast('已取消收藏', 'ok'); load(); }
+        } else {
+            const res = await post('/api/favorites', { dish_id: d.id });
+            if (res && res.code === 0) { toast('已收藏', 'ok'); load(); }
+        }
+    };
+}
+
+load();
+</script>
+{% endblock %}

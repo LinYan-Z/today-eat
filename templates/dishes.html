@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}菜单 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head dish-page-head">
+        <div class="ph-text">
+            <h1>🍜 食堂菜单</h1>
+            <p>共收录 <b id="totalCount">--</b> 道菜，支持按窗口、口味、价格筛选</p>
+        </div>
+        {% if user %}
+        <a href="/admin/dishes" class="btn btn-outline dish-upload-btn">📝 菜品管理</a>
+        <a href="/upload" class="btn btn-primary dish-upload-btn">📤 上传菜品</a>
+        {% endif %}
+    </div>
+
+    <!-- 筛选栏 -->
+    <div class="filter-bar">
+        <div class="fi" style="flex:1.6;min-width:180px">
+            <label>关键字</label>
+            <input class="input" id="fKey" placeholder="搜索菜名，如「牛肉」">
+        </div>
+        <div class="fi">
+            <label>食堂窗口</label>
+            <div id="canteenPicker"></div>
+        </div>
+        <div class="fi">
+            <label>餐品分类</label>
+            <select class="input" id="fCategory">
+                <option value="">不限</option>
+                <option>中餐</option><option>快餐</option><option>饮品</option>
+                <option>甜品</option><option>小吃</option><option>素食</option>
+            </select>
+        </div>
+        <div class="fi">
+            <label>排序</label>
+            <select class="input" id="fSort">
+                <option value="">默认</option>
+                <option value="price_asc">价格从低到高</option>
+                <option value="price_desc">价格从高到低</option>
+                <option value="rating">评分最高</option>
+                <option value="hot">评价最多</option>
+            </select>
+        </div>
+        <button class="btn btn-outline" id="searchBtn">搜索</button>
+    </div>
+
+    <div id="dishGrid">
+        <div class="empty"><div class="e-icon">🍽️</div><p>加载中…</p></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+let canteenPick = { get: () => '' };
+async function loadDishes() {
+    const q = new URLSearchParams();
+    const key = document.getElementById('fKey').value.trim();
+    if (key) q.append('keyword', key);
+    const c = canteenPick.get();
+    if (c) q.append('canteen_ids', c);
+    const t = document.getElementById('fCategory').value;
+    if (t) q.append('category', t);
+    const s = document.getElementById('fSort').value;
+    if (s) q.append('sort', s);
+
+    const res = await api('/api/dishes?' + q.toString());
+    if (!res || res.code !== 0) return;
+    document.getElementById('totalCount').textContent = res.data.length;
+    renderDishes(res.data, '#dishGrid');
+}
+
+document.getElementById('searchBtn').onclick = loadDishes;
+document.getElementById('fKey').addEventListener('keyup', e => { if (e.key === 'Enter') loadDishes(); });
+['fCategory', 'fSort'].forEach(id =>
+    document.getElementById(id).addEventListener('change', loadDishes));
+
+(async function init() {
+    // 食堂窗口多选：北山苑/汇百味可整体勾选，窗口可单独多选
+    // URL 预设：/dishes?canteen=3 直接选中对应窗口（排行榜窗口榜跳转用）
+    const presetCanteen = new URLSearchParams(location.search).get('canteen');
+    const presetIds = presetCanteen ? presetCanteen.split(',').filter(x => x) : [];
+    canteenPick = await initCanteenPicker('canteenPicker', loadDishes, presetIds);
+    loadDishes();
+})();
+</script>
+{% endblock %}

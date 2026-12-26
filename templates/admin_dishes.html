@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}菜品管理 · 今天吃点啥{% endblock %}
+{% block bodyclass %}page-plain{% endblock %}
+{% block head %}
+<style>
+  .admin-toolbar {
+    display: flex; gap: 12px; align-items: center;
+    padding: 18px 24px;
+    background: rgba(255,255,255,.65);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 18px;
+    border: 1px solid rgba(255,255,255,.6);
+    box-shadow: var(--shadow-md);
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .admin-toolbar .grow { flex: 1; min-width: 200px; }
+  .admin-toolbar input,
+  .admin-toolbar select {
+    padding: 10px 14px;
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 999px;
+    background: rgba(255,255,255,.85);
+    font-size: 14px;
+    outline: none;
+    transition: all .2s;
+  }
+  .admin-toolbar input:focus,
+  .admin-toolbar select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(255,122,69,.15);
+  }
+  .admin-toolbar input { min-width: 220px; }
+
+  .dish-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: rgba(255,255,255,.7);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    border: 1px solid rgba(255,255,255,.6);
+  }
+  .dish-table th {
+    background: rgba(255,247,237,.85);
+    padding: 14px 16px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--text1);
+    font-size: 13px;
+    letter-spacing: .5px;
+    border-bottom: 1px solid rgba(0,0,0,.06);
+  }
+  .dish-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(0,0,0,.04);
+    font-size: 14px;
+    color: var(--text2);
+    vertical-align: middle;
+  }
+  .dish-table tr:last-child td { border-bottom: 0; }
+  .dish-table tr:hover td { background: rgba(255,247,237,.5); }
+
+  .dish-thumb {
+    width: 56px; height: 56px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: linear-gradient(135deg, var(--primary-soft), #fff);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  .dish-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+
+  .pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    margin-right: 4px;
+    margin-bottom: 2px;
+  }
+  .pill-muted { background: #f0f0f0; color: var(--text3); }
+
+  .action-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: transparent;
+    margin-right: 4px;
+    transition: all .15s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .action-btn:hover { transform: translateY(-1px); }
+  .action-edit { color: #1976D2; background: rgba(25,118,210,.08); border-color: rgba(25,118,210,.2); }
+  .action-edit:hover { background: rgba(25,118,210,.15); }
+  .action-del  { color: #D32F2F; background: rgba(211,47,47,.08); border-color: rgba(211,47,47,.2); }
+  .action-del:hover  { background: rgba(211,47,47,.15); }
+
+  .empty-state {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text3);
+  }
+  .empty-state .emoji { font-size: 48px; opacity: .6; margin-bottom: 12px; }
+
+  .pager {
+    display: flex; justify-content: center; gap: 6px;
+    margin-top: 20px;
+  }
+  .pager button {
+    min-width: 36px; height: 36px;
+    border-radius: 8px;
+    border: 1px solid rgba(0,0,0,.06);
+    background: #fff;
+    cursor: pointer;
+    transition: all .15s;
+    font-size: 13px;
+  }
+  .pager button:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary); }
+  .pager button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .pager button:disabled { opacity: .4; cursor: not-allowed; }
+</style>
+{% endblock %}
+
+{% block body %}
+<main class="container" style="padding:120px 24px 60px;">
+  <header style="display:flex;align-items:end;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-size:13px;color:var(--primary);letter-spacing:2px;font-weight:600;margin-bottom:6px">ADMIN · 菜品管理</div>
+      <h1 style="font-size:32px;color:var(--text1);margin:0;font-weight:700">维护真实菜品数据</h1>
+      <p style="color:var(--text3);margin-top:6px;font-size:14px">后续上传学校真实菜品照片、价格、口味标签后，会出现在所有用户的抽签和菜单里</p>
+    </div>
+    <a href="/admin/dish_form" class="btn btn-primary">＋ 新增菜品</a>
+  </header>
+
+  <div class="admin-toolbar">
+    <input id="search-input" placeholder="🔍 搜索菜名 / 描述 / 标签" />
+    <select id="filter-canteen">
+      <option value="">全部窗口</option>
+    </select>
+    <select id="filter-meal">
+      <option value="">全部餐次</option>
+      <option value="早">早餐</option>
+      <option value="午">午餐</option>
+      <option value="晚">晚餐</option>
+      <option value="夜宵">夜宵</option>
+    </select>
+    <span class="grow"></span>
+    <span id="result-count" style="color:var(--text3);font-size:13px"></span>
+  </div>
+
+  <table class="dish-table">
+    <thead>
+      <tr>
+        <th style="width:80px">图</th>
+        <th>菜名</th>
+        <th style="width:140px">所属窗口</th>
+        <th style="width:80px">价格</th>
+        <th>标签</th>
+        <th style="width:100px">餐次</th>
+        <th style="width:140px">操作</th>
+      </tr>
+    </thead>
+    <tbody id="dish-tbody">
+      <tr><td colspan="7" class="empty-state"><div class="emoji">🍽️</div>加载中...</td></tr>
+    </tbody>
+  </table>
+
+  <div class="pager" id="pager"></div>
+</main>
+
+<!-- 删除确认弹窗 -->
+<div id="modal-del" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:18px;padding:28px;max-width:400px;width:90%;box-shadow:var(--shadow-lg)">
+    <h3 style="margin:0 0 12px;color:var(--text1)">确认删除？</h3>
+    <p style="color:var(--text2);margin:0 0 20px" id="del-msg">将永久删除该菜品</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn btn-outline" onclick="closeDelModal()">取消</button>
+      <button class="btn btn-primary" style="background:linear-gradient(135deg,#D32F2F,#F44336)" id="del-confirm">确认删除</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+  let allDishes = [];
+  let allCanteens = [];
+  let currentPage = 1;
+  const PAGE_SIZE = 12;
+  let pendingDelId = null;
+
+  async function init() {
+    // 加载窗口列表
+    const cr = await fetch('/api/canteens').then(r => r.json());
+    allCanteens = cr.data || [];
+    const sel = document.getElementById('filter-canteen');
+    allCanteens.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.id; o.textContent = c.name;
+      sel.appendChild(o);
+    });
+
+    // 加载菜品
+    await loadDishes();
+
+    // 搜索 / 筛选
+    document.getElementById('search-input').addEventListener('input', () => { currentPage = 1; render(); });
+    document.getElementById('filter-canteen').addEventListener('change', () => { currentPage = 1; render(); });
+    document.getElementById('filter-meal').addEventListener('change', () => { currentPage = 1; render(); });
+  }
+
+  async function loadDishes() {
+    const r = await fetch('/api/dishes').then(r => r.json());
+    allDishes = r.data || [];
+    render();
+  }
+
+  function getFiltered() {
+    const kw = document.getElementById('search-input').value.trim().toLowerCase();
+    const canteen = document.getElementById('filter-canteen').value;
+    const meal = document.getElementById('filter-meal').value;
+    return allDishes.filter(d => {
+      if (canteen && d.canteen_id != canteen) return false;
+      if (meal && !(d.meal_types || '').includes(meal)) return false;
+      if (kw) {
+        const text = (d.name + ' ' + (d.description||'') + ' ' + (d.tags||'')).toLowerCase();
+        if (!text.includes(kw)) return false;
+      }
+      return true;
+    });
+  }
+
+  function render() {
+    const filtered = getFiltered();
+    document.getElementById('result-count').textContent = `共 ${filtered.length} 道菜`;
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const pageData = filtered.slice(start, start + PAGE_SIZE);
+
+    const tbody = document.getElementById('dish-tbody');
+    if (pageData.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state"><div class="emoji">🍽️</div>没有匹配的菜品</td></tr>`;
+    } else {
+      tbody.innerHTML = pageData.map(d => {
+        const tags = (d.tags || '').split(',').filter(Boolean).slice(0, 3);
+        const meals = (d.meal_types || '').split(',').filter(Boolean);
+        const thumb = d.image_url
+          ? `<div class="dish-thumb"><img src="${d.image_url}" onerror="this.replaceWith(document.createTextNode('${d.emoji||'🍚'}'))"></div>`
+          : `<div class="dish-thumb">${d.emoji || '🍚'}</div>`;
+        return `
+          <tr>
+            <td>${thumb}</td>
+            <td>
+              <div style="font-weight:600;color:var(--text1)">${esc(d.name)}</div>
+              <div style="font-size:12px;color:var(--text3);margin-top:2px">${esc((d.description||'').slice(0,28))}</div>
+            </td>
+            <td><span class="pill pill-muted">${esc(d.canteen_name||'')}</span></td>
+            <td style="color:var(--primary);font-weight:600">¥${Number(d.price).toFixed(1)}</td>
+            <td>${tags.map(t=>`<span class="pill">${esc(t)}</span>`).join('') || '<span style="color:var(--text3)">—</span>'}</td>
+            <td>${meals.map(m=>`<span class="pill pill-muted">${esc(m)}</span>`).join('')}</td>
+            <td>
+              <a class="action-btn action-edit" href="/admin/dish_form?id=${d.id}">编辑</a>
+              <button class="action-btn action-del" onclick="askDel(${d.id}, '${esc(d.name)}')">删除</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // 分页
+    const pager = document.getElementById('pager');
+    if (totalPages <= 1) { pager.innerHTML = ''; return; }
+    let html = `<button onclick="gotoPage(1)" ${currentPage===1?'disabled':''}>«</button>`;
+    for (let i = 1; i <= totalPages; i++) {
+      if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= 2) {
+        html += `<button class="${i===currentPage?'active':''}" onclick="gotoPage(${i})">${i}</button>`;
+      } else if (i === currentPage - 3 || i === currentPage + 3) {
+        html += `<button disabled>…</button>`;
+      }
+    }
+    html += `<button onclick="gotoPage(${totalPages})" ${currentPage===totalPages?'disabled':''}>»</button>`;
+    pager.innerHTML = html;
+  }
+
+  function gotoPage(p) { currentPage = p; render(); }
+
+  function askDel(id, name) {
+    pendingDelId = id;
+    document.getElementById('del-msg').textContent = `将永久删除「${name}」，并清理所有相关评论和用餐记录`;
+    document.getElementById('modal-del').style.display = 'flex';
+  }
+  function closeDelModal() {
+    document.getElementById('modal-del').style.display = 'none';
+    pendingDelId = null;
+  }
+  document.getElementById('del-confirm').addEventListener('click', async () => {
+    if (!pendingDelId) return;
+    const r = await fetch(`/api/dishes/${pendingDelId}`, { method: 'DELETE' }).then(r => r.json());
+    toast(r.msg || (r.code===0?'已删除':'删除失败'));
+    closeDelModal();
+    if (r.code === 0) await loadDishes();
+  });
+  document.getElementById('modal-del').addEventListener('click', e => {
+    if (e.target.id === 'modal-del') closeDelModal();
+  });
+
+  function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  init();
+</script>
+{% endblock %}

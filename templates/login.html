@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}登录 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container narrow">
+    <div class="card" style="padding:34px">
+        <h1 style="font-size:23px;font-weight:600;text-align:center;margin-bottom:6px">欢迎回来 👋</h1>
+        <p style="text-align:center;color:var(--text2);margin-bottom:26px">登录后才能记录用餐、生成月账单</p>
+
+        <form id="loginForm">
+            <div class="field">
+                <label>账号</label>
+                <input class="input" id="username" placeholder="请输入账号" autocomplete="username">
+            </div>
+            <div class="field">
+                <label>密码</label>
+                <input class="input" type="password" id="password" placeholder="请输入密码"
+                       autocomplete="current-password">
+            </div>
+            <button class="btn btn-primary btn-block btn-lg" type="submit">登 录</button>
+        </form>
+
+        <div style="text-align:center;margin-top:18px;color:var(--text2);font-size:13px">
+            还没有账号？<a href="/register" style="color:var(--brand)">立即注册</a>
+        </div>
+
+        <div style="margin-top:24px;padding:14px;background:#FAFBFC;border-radius:10px;
+                    font-size:13px;color:var(--text2);line-height:1.8">
+            <b style="color:var(--text)">演示账号</b><br>
+            账号 <code>zhangsan</code>　密码 <code>123456</code><br>
+            也可用 <code>lisi</code> / <code>wangwu</code> / <code>admin</code>（密码相同）
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+document.getElementById('loginForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { toast('请填写账号和密码', 'err'); return; }
+
+    const res = await post('/api/login', { username, password });
+    if (res && res.code === 0) {
+        toast('登录成功，欢迎回来', 'ok');
+        const next = new URLSearchParams(location.search).get('next');
+        setTimeout(() => location.href = next || '/', 700);
+    } else if (res) {
+        toast(res.msg, 'err');
+    }
+});
+</script>
+{% endblock %}

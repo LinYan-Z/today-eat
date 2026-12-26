@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}我的收藏 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>❤️ 我的收藏</h1>
+        <p>收藏后可以在抽签页勾选「只在我的收藏里抽」</p>
+    </div>
+
+    <div class="filter-bar">
+        <div class="fi" style="flex:2">
+            <label>共收藏</label>
+            <div style="font-size:15px;padding-top:4px">
+                <b id="favCount" style="color:var(--brand)">0</b> 道菜
+            </div>
+        </div>
+        <a class="btn btn-primary" href="/draw">🎲 去抽签</a>
+        <a class="btn btn-outline" href="/dishes">🍜 逛菜单</a>
+    </div>
+
+    <div id="favGrid">
+        <div class="empty"><div class="e-icon">❤️</div><p>加载中…</p></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+async function load() {
+    const res = await api('/api/favorites');
+    if (!res || res.code !== 0) return;
+
+    document.getElementById('favCount').textContent = res.data.length;
+
+    if (!res.data.length) {
+        document.getElementById('favGrid').innerHTML = `
+            <div class="empty">
+                <div class="e-icon">🍽️</div>
+                <p>还没有收藏任何菜品</p>
+                <a class="btn btn-primary" href="/dishes">去菜单看看</a>
+            </div>`;
+        return;
+    }
+
+    document.getElementById('favGrid').innerHTML =
+        `<div class="grid-dish">${res.data.map(d => `
+            <div class="dish-card">
+                <div class="dish-img" style="cursor:pointer" onclick="location.href='/dish/${d.id}'">
+                    ${dishImage(d)}
+                    <span class="dish-price">¥${Number(d.price).toFixed(1)}</span>
+                </div>
+                <div class="dish-body">
+                    <div class="dish-name">${esc(d.name)}</div>
+                    <div class="dish-sub">${esc(d.canteen_name)}</div>
+                    <div>${tagsHTML(d.tags)}</div>
+                    <div class="dish-meta">
+                        <span class="rating">★ ${d.avg_rating}
+                            <span class="gray"> (${d.review_count})</span></span>
+                        <button class="btn btn-outline" style="padding:4px 11px;font-size:12px"
+                                onclick="unfav(${d.id})">取消收藏</button>
+                    </div>
+                </div>
+            </div>`).join('')}</div>`;
+}
+
+window.unfav = async function (id) {
+    const res = await del('/api/favorites/' + id);
+    if (res && res.code === 0) { toast('已取消收藏', 'ok'); load(); }
+};
+
+load();
+</script>
+{% endblock %}

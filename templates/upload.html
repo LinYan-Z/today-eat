@@ -1,0 +1,500 @@
+{% extends "base.html" %}
+{% block title %}上传菜品 · 今天吃点啥{% endblock %}
+{% block bodyclass %}page-plain{% endblock %}
+{% block head %}
+<style>
+  .upload-wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 120px 24px 60px;
+  }
+  .upload-card {
+    background: rgba(255,255,255,.78);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 24px;
+    border: 1px solid rgba(255,255,255,.6);
+    box-shadow: var(--shadow-lg);
+    padding: 40px;
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-card::before {
+    content: '';
+    position: absolute;
+    top: -40px; right: -40px;
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(255,122,69,.18) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .upload-card h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    color: var(--text1);
+    font-weight: 700;
+  }
+  .upload-card .subtitle {
+    color: var(--text3);
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+  .upload-card .emoji-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .3px;
+    margin-bottom: 14px;
+  }
+
+  .drop-zone {
+    border: 2px dashed rgba(255,122,69,.35);
+    border-radius: 18px;
+    background: rgba(255,247,237,.4);
+    padding: 28px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .25s;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+    min-height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+  .drop-zone:hover {
+    border-color: var(--primary);
+    background: rgba(255,247,237,.7);
+    transform: translateY(-2px);
+  }
+  .drop-zone.dragover {
+    border-color: var(--primary);
+    background: rgba(255,122,69,.12);
+  }
+  .drop-zone .dz-emoji {
+    font-size: 48px;
+    margin-bottom: 8px;
+    transition: transform .3s;
+  }
+  .drop-zone:hover .dz-emoji { transform: scale(1.15); }
+  .drop-zone .dz-text {
+    color: var(--text2);
+    font-size: 14px;
+  }
+  .drop-zone .dz-hint {
+    color: var(--text3);
+    font-size: 12px;
+    margin-top: 4px;
+  }
+  .drop-zone img.preview {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: 16px;
+  }
+  .drop-zone .preview-mask {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 10px 14px;
+    background: rgba(0,0,0,.55);
+    color: #fff;
+    font-size: 12px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drop-zone.has-image .preview-mask { display: flex; }
+
+  .field { margin-bottom: 18px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text1);
+    margin-bottom: 6px;
+    letter-spacing: .3px;
+  }
+  .field label .req { color: #D32F2F; margin-left: 2px; }
+  .field input[type=text],
+  .field input[type=number],
+  .field select,
+  .field textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 12px;
+    background: rgba(255,255,255,.95);
+    font-size: 14px;
+    outline: none;
+    transition: all .2s;
+    font-family: inherit;
+    box-sizing: border-box;
+  }
+  .field textarea { min-height: 70px; resize: vertical; }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(255,122,69,.15);
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .meal-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .meal-chips label {
+    cursor: pointer;
+    padding: 8px 16px;
+    background: rgba(255,255,255,.6);
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--text2);
+    transition: all .15s;
+    user-select: none;
+  }
+  .meal-chips label:hover {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+  .meal-chips input { display: none; }
+  .meal-chips input:checked + span {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .meal-chips label:has(input:checked) {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+
+  .login-tip {
+    padding: 18px 22px;
+    background: linear-gradient(135deg, rgba(255,122,69,.08), rgba(255,122,69,.04));
+    border: 1px dashed rgba(255,122,69,.3);
+    border-radius: 14px;
+    margin-bottom: 22px;
+    font-size: 14px;
+    color: var(--text2);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .login-tip .lt-ico { font-size: 24px; }
+  .login-tip a { color: var(--primary); font-weight: 600; text-decoration: none; }
+  .login-tip a:hover { text-decoration: underline; }
+
+  .recent-upload {
+    margin-top: 32px;
+    padding: 20px 24px;
+    background: rgba(255,255,255,.6);
+    border-radius: 18px;
+    border: 1px solid rgba(0,0,0,.05);
+  }
+  .recent-upload h3 {
+    margin: 0 0 14px;
+    font-size: 14px;
+    color: var(--text1);
+    font-weight: 600;
+  }
+  .recent-list {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .recent-item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 10px 6px 6px;
+    background: #fff;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--text2);
+    border: 1px solid rgba(0,0,0,.05);
+  }
+  .recent-item .thumb {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: var(--primary-soft);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    overflow: hidden;
+  }
+  .recent-item .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .recent-item .price { color: var(--primary); font-weight: 600; margin-left: 4px; }
+</style>
+{% endblock %}
+
+{% block body %}
+<main class="upload-wrap">
+  <div class="upload-card">
+    <span class="emoji-pill">📤 简单三步</span>
+    <h1>上传菜品</h1>
+    <p class="subtitle">后续管理员会把学校真实菜品的照片、价格、口味填进系统。先来试试？</p>
+
+    {% if not user %}
+    <div class="login-tip">
+      <span class="lt-ico">💡</span>
+      <div>
+        需要登录后才能上传（这样系统能记住是谁添加的）。
+        <a href="/login?next=/upload">点此登录</a> 或 <a href="/register?next=/upload">注册账号</a>，
+        演示账号 <code>zhangsan</code> / <code>123456</code>
+      </div>
+    </div>
+    {% else %}
+    <div class="login-tip" style="background:linear-gradient(135deg, rgba(76,175,80,.08), rgba(76,175,80,.04));border-color:rgba(76,175,80,.3)">
+      <span class="lt-ico">✅</span>
+      <div>已登录为 <strong>{{ user['nickname'] }}</strong>，提交后会记录为该用户添加。</div>
+    </div>
+    {% endif %}
+
+    <form id="upload-form" enctype="multipart/form-data">
+      <!-- 拖拽上传图片 -->
+      <div class="field">
+        <label>菜品照片 <span class="req">*</span></label>
+        <div class="drop-zone" id="drop-zone">
+          <div id="dz-empty">
+            <div class="dz-emoji">🍱</div>
+            <div class="dz-text">把照片拖到这里，或<strong style="color:var(--primary)">点击上传</strong></div>
+            <div class="dz-hint">支持 JPG / PNG / WebP，单张 ≤ 5MB</div>
+          </div>
+          <img class="preview" id="img-preview" style="display:none">
+          <div class="preview-mask">
+            <span id="img-name"></span>
+            <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:11px;background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.3)" onclick="clearImg(event)">✕ 移除</button>
+          </div>
+          <input type="file" id="image-input" name="image" accept="image/*" style="display:none">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>菜名 <span class="req">*</span></label>
+        <input type="text" name="name" placeholder="例如：宫保鸡丁饭" required>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>价格 <span class="req">*</span></label>
+          <input type="number" name="price" step="0.5" min="0.5" placeholder="例如：12.5" required>
+        </div>
+        <div class="field">
+          <label>所属窗口 <span class="req">*</span></label>
+          <select name="canteen_id" id="canteen-select" required>
+            <option value="">加载中…</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>餐次（可多选）</label>
+        <div class="meal-chips">
+          <label><input type="checkbox" name="meal_types" value="早"><span>早餐</span></label>
+          <label><input type="checkbox" name="meal_types" value="午" checked><span>午餐</span></label>
+          <label><input type="checkbox" name="meal_types" value="晚" checked><span>晚餐</span></label>
+          <label><input type="checkbox" name="meal_types" value="夜宵"><span>夜宵</span></label>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>占位 Emoji</label>
+          <input type="text" name="emoji" placeholder="🍚" maxlength="4" value="🍚">
+        </div>
+        <div class="field">
+          <label>热量 (kcal)</label>
+          <input type="number" name="calories" placeholder="例如：650" min="0">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>餐品分类</label>
+        <select name="category">
+          <option value="中餐" selected>中餐</option>
+          <option value="快餐">快餐</option>
+          <option value="饮品">饮品</option>
+          <option value="甜品">甜品</option>
+          <option value="小吃">小吃</option>
+          <option value="素食">素食</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>菜品描述（选填）</label>
+        <textarea name="description" placeholder="简单说一下口味特点、食材、分量等…"></textarea>
+      </div>
+
+      <div class="form-actions">
+        <a href="/dishes" class="btn btn-outline">查看菜单</a>
+        <button type="submit" class="btn btn-primary" id="submit-btn">提交上传</button>
+      </div>
+    </form>
+  </div>
+
+  {% if user %}
+  <div class="recent-upload">
+    <h3>🆕 我最近上传的菜品</h3>
+    <div class="recent-list" id="recent-list">
+      <span style="color:var(--text3);font-size:13px">正在加载…</span>
+    </div>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}
+
+{% block script %}
+<script>
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('image-input');
+  const imgPreview = document.getElementById('img-preview');
+  const imgName = document.getElementById('img-name');
+  const dzEmpty = document.getElementById('dz-empty');
+
+  // 点击触发文件选择
+  dropZone.addEventListener('click', e => {
+    if (e.target.tagName === 'BUTTON') return;
+    fileInput.click();
+  });
+
+  // 拖拽上传
+  ['dragenter', 'dragover'].forEach(ev => {
+    dropZone.addEventListener(ev, e => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(ev => {
+    dropZone.addEventListener(ev, e => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+    });
+  });
+  dropZone.addEventListener('drop', e => {
+    const files = e.dataTransfer.files;
+    if (files.length > 0) handleFile(files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files.length > 0) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file.type.startsWith('image/')) {
+      toast('请上传图片文件', 'err');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast('图片不能超过 5MB', 'err');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      imgPreview.src = e.target.result;
+      imgPreview.style.display = 'block';
+      dzEmpty.style.display = 'none';
+      imgName.textContent = file.name;
+      dropZone.classList.add('has-image');
+    };
+    reader.readAsDataURL(file);
+    // 把文件挂到 input 上
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.files = dt.files;
+  }
+
+  function clearImg(e) {
+    e.stopPropagation();
+    fileInput.value = '';
+    imgPreview.src = '';
+    imgPreview.style.display = 'none';
+    dzEmpty.style.display = 'flex';
+    dropZone.classList.remove('has-image');
+  }
+
+  // 加载窗口列表
+  fetch('/api/canteens').then(r => r.json()).then(r => {
+    const sel = document.getElementById('canteen-select');
+    const list = r.data || [];
+    if (list.length === 0) {
+      sel.innerHTML = '<option value="">暂无窗口</option>';
+      return;
+    }
+    sel.innerHTML = '<option value="">请选择</option>' +
+      list.map(c => `<option value="${c.id}">${escapeHtml(c.name)}（${escapeHtml(c.floor || '')}）</option>`).join('');
+  });
+
+  // 加载最近上传
+  async function loadRecent() {
+    const me = await (await fetch('/api/me')).json();
+    if (!me.data) { document.getElementById('recent-list').style.display = 'none'; return; }
+    // 通过 dishes API 找最近添加的
+    const r = await (await fetch('/api/dishes?sort=hot')).json();
+    const dishes = (r.data || []).slice(0, 6);
+    const container = document.getElementById('recent-list');
+    if (dishes.length === 0) {
+      container.innerHTML = '<span style="color:var(--text3);font-size:13px">还没有上传过菜品，快来提交第一道吧！</span>';
+      return;
+    }
+    container.innerHTML = dishes.map(d => `
+      <div class="recent-item">
+        <div class="thumb">${d.image_url
+          ? `<img src="${d.image_url}">`
+          : (d.emoji || '🍚')}</div>
+        <span>${escapeHtml(d.name)}</span>
+        <span class="price">¥${Number(d.price).toFixed(1)}</span>
+      </div>
+    `).join('');
+  }
+  {% if user %}loadRecent();{% endif %}
+
+  // 提交
+  document.getElementById('upload-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('submit-btn');
+    const fd = new FormData(e.target);
+    const meals = [...document.querySelectorAll('input[name=meal_types]:checked')].map(c => c.value);
+    fd.delete('meal_types');
+    meals.forEach(m => fd.append('meal_types', m));
+
+    if (!fd.get('image').name) { toast('请上传菜品照片', 'err'); return; }
+    if (!fd.get('name').trim()) { toast('菜名不能为空', 'err'); return; }
+    if (Number(fd.get('price')) <= 0) { toast('价格必须为正数', 'err'); return; }
+    if (!fd.get('canteen_id')) { toast('请选择窗口', 'err'); return; }
+
+    btn.disabled = true;
+    btn.textContent = '上传中…';
+    try {
+      const r = await fetch('/api/dishes', { method: 'POST', body: fd }).then(r => r.json());
+      if (r.code === 0) {
+        toast(r.msg, 'ok');
+        setTimeout(() => {
+          window.location.href = '/dishes';
+        }, 1200);
+      } else {
+        toast(r.msg || '上传失败', 'err');
+        btn.disabled = false;
+        btn.textContent = '提交上传';
+      }
+    } catch (err) {
+      toast('网络错误，请重试', 'err');
+      btn.disabled = false;
+      btn.textContent = '提交上传';
+    }
+  });
+
+  function escapeHtml(s) {
+    return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+</script>
+{% endblock %}

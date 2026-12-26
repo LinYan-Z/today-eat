@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}今天吃点啥 —— 让吃饭不再纠结{% endblock %}
+{% block bodyclass %}page-home{% endblock %}
+
+{% block body %}
+
+<!-- ===== Hero 全屏深棕渐变 ===== -->
+<section class="hero">
+    <div class="hero-inner">
+        <!-- 左侧文案 -->
+        <div class="hero-text">
+            <span class="hero-eyebrow">
+                <span class="pulse"></span>
+                Daily · Decision · Done
+            </span>
+            <h1>
+                今天吃点啥？<br>
+                <span class="accent">让转盘告诉你</span>
+            </h1>
+            <p class="subtitle">
+                转盘帮你做决定，一键记入月账单。<br>
+                不再纠结、不再忘记、不再月底算不清。
+            </p>
+            <div class="hero-actions">
+                <a class="btn btn-lg btn-light" href="/draw">🎲 帮我抽一个</a>
+                <a class="btn btn-lg btn-ghost" href="/dishes">🍜 先看看菜单</a>
+            </div>
+        </div>
+
+        <!-- 右侧浮动食物艺术 -->
+        <div class="hero-visual">
+            <div class="hero-orb o1"></div>
+            <div class="hero-orb o2"></div>
+            <div class="hero-orb o3"></div>
+            <div class="hero-dishes">
+                <div class="hero-dish-stack">
+                    <div class="hero-dish d1">🍜</div>
+                    <div class="hero-dish d2">🍚</div>
+                    <div class="hero-dish d3">🥘</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="hero-scroll">SCROLL</div>
+</section>
+
+<div class="container" style="padding-top:48px">
+
+    <!-- 统计卡片 -->
+    <section class="grid-stat section-fade-in" style="margin-bottom:28px" id="statBox">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#FFE9DC,#FFD3B8)">🍽️</div>
+            <div><div class="stat-num" id="dishTotal">--</div><div class="stat-label">收录菜品</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#E6F4FF,#BAE0FF)">🏪</div>
+            <div><div class="stat-num" id="canteenTotal">--</div><div class="stat-label">食堂窗口</div></div>
+        </div>
+        <div class="stat-card" id="billCard" style="display:none">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#E8F8E4,#B7EB8F)">💰</div>
+            <div><div class="stat-num" id="monthTotal">--</div><div class="stat-label">本月已花</div></div>
+        </div>
+        <div class="stat-card" id="countCard" style="display:none">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#F3EDFD,#D3ADF7)">📝</div>
+            <div><div class="stat-num" id="monthCount">--</div><div class="stat-label">本月用餐次数</div></div>
+        </div>
+    </section>
+
+    <!-- 今日推荐 + 快速入口 -->
+    <section class="two-col section-fade-in" style="animation-delay:.1s">
+        <div class="card">
+            <div class="card-title"><span class="dot"></span>今日推荐</div>
+            <div id="suggestBox">
+                <div class="empty"><div class="e-icon">🍳</div><p>加载中…</p></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title"><span class="dot"></span>快速入口</div>
+            <div class="quick-grid">
+                <a class="quick-btn" href="/draw?mode=random">
+                    <div class="qb-icon">🎲</div>
+                    <div class="qb-text">随机抽签</div>
+                    <div class="qb-sub">看缘分</div>
+                </a>
+                <a class="quick-btn" href="/draw?mode=fav">
+                    <div class="qb-icon">⭐</div>
+                    <div class="qb-text">我的收藏</div>
+                    <div class="qb-sub">只抽收藏的菜</div>
+                </a>
+                <a class="quick-btn" href="/draw?mode=rating">
+                    <div class="qb-icon">👍</div>
+                    <div class="qb-text">好评优先</div>
+                    <div class="qb-sub">高赞菜品</div>
+                </a>
+                <a class="quick-btn" href="/bill">
+                    <div class="qb-icon">📊</div>
+                    <div class="qb-text">查看我的月账单</div>
+                    <div class="qb-sub">本月花了多少 · 吃了哪些</div>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 最近吃过的 -->
+    <section class="card section-fade-in" style="margin-top:24px;display:none;animation-delay:.2s" id="recentCard">
+        <div class="card-title"><span class="dot"></span>我最近吃过</div>
+        <div id="recentBox"><p style="color:var(--text3)">登录后可查看你的用餐足迹</p></div>
+    </section>
+
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(async function () {
+    const res = await api('/api/overview');
+    if (!res || res.code !== 0) return;
+    const d = res.data;
+
+    document.getElementById('dishTotal').textContent = d.total_dishes;
+    document.getElementById('canteenTotal').textContent = d.total_canteens;
+
+    if (d.logged) {
+        document.getElementById('billCard').style.display = '';
+        document.getElementById('countCard').style.display = '';
+        document.getElementById('monthTotal').textContent = price(d.month_total);
+        document.getElementById('monthCount').textContent = d.month_count + ' 次';
+
+        // 最近吃过
+        document.getElementById('recentCard').style.display = '';
+        const recs = await api('/api/records');
+        if (recs && recs.code === 0 && recs.data.length) {
+            const recent = recs.data.slice(0, 5);
+            document.getElementById('recentBox').innerHTML = recent.map(r => `
+                <div class="record-item">
+                    <div class="record-icon">${dishImage(r)}</div>
+                    <div class="record-main">
+                        <div class="record-name">${esc(r.dish_name)}</div>
+                        <div class="record-sub">${esc(r.meal_type)} · ${esc(r.canteen_name)} · ${esc(r.eaten_at)}</div>
+                    </div>
+                    <div class="record-price">${price(r.price)}</div>
+                </div>`).join('');
+        } else {
+            document.getElementById('recentBox').innerHTML =
+                '<p style="color:var(--text3)">还没有用餐记录，去抽签页点「就吃这个」试试</p>';
+        }
+    }
+
+    // 今日推荐
+    if (d.suggest) {
+        document.getElementById('suggestBox').innerHTML = `
+            <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+                <div style="width:110px;height:110px;border-radius:50%;flex-shrink:0;overflow:hidden;
+                            display:grid;place-items:center;font-size:48px;
+                            background:linear-gradient(135deg,#FFE9DC,#FFD3B8);box-shadow:0 8px 24px rgba(255,107,44,.18)">${dishImage(d.suggest)}</div>
+                <div style="flex:1;min-width:180px">
+                    <div style="font-size:22px;font-weight:700;letter-spacing:-.3px">${esc(d.suggest.name)}</div>
+                    <div style="color:var(--text2);margin:6px 0">${esc(d.suggest.canteen_name)} · ${esc(d.suggest.description || '')}</div>
+                    <div>${tagsHTML(d.suggest.tags)}</div>
+                    <div style="margin-top:10px">
+                        <span style="font-size:24px;font-weight:800;background:linear-gradient(135deg,var(--brand),var(--brand-dark));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent">${price(d.suggest.price)}</span>
+                        <span style="margin-left:10px" class="rating">★ ${d.suggest.avg_rating}</span>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-top:18px"><a class="btn btn-primary" href="/dish/${d.suggest.id}">查看详情</a></div>`;
+    }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}今天吃点啥{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=20260917">
+    {% block head %}{% endblock %}
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+
+<!-- ===== 顶部导航 ===== -->
+<nav class="navbar" id="navbar">
+    <div class="nav-inner">
+        <a class="logo" href="/">
+            <span class="logo-icon">🍚</span>今天吃点啥
+        </a>
+        <div class="nav-links">
+            <a href="/">首页</a>
+            <a href="/draw">抽签</a>
+            <a href="/dishes">菜单</a>
+            <a href="/bill">月账单</a>
+            <a href="/ranking">排行榜</a>
+            {% if user and user['role'] == 'admin' %}
+            <a href="/admin/canteens" style="color:#FF9A4D">🏬 窗口管理</a>
+            {% endif %}
+        </div>
+        <div class="nav-user">
+            {% if user %}
+                <a href="/profile" class="nav-user-link" title="个人中心">
+                    <span class="nav-nickname">{{ user['nickname'] }}</span>
+                    <div class="avatar" style="background:{{ user['avatar_color'] }}">
+                        {{ user['nickname'][0] }}
+                    </div>
+                </a>
+                <a href="/logout" style="font-size:13px;color:var(--text3)">退出</a>
+            {% else %}
+                <a class="btn btn-outline" style="padding:7px 16px" href="/login">登录</a>
+                <a class="btn btn-primary" style="padding:7px 16px" href="/register">注册</a>
+            {% endif %}
+        </div>
+    </div>
+</nav>
+
+<!-- ===== 页面主体 ===== -->
+{% block body %}{% endblock %}
+
+<script src="/static/js/app.js?v=20260917"></script>
+<script>
+    // 滚动监听：导航栏从透明 → 毛玻璃
+    (function () {
+        const nav = document.getElementById('navbar');
+        if (!nav) return;
+        const onScroll = () => {
+            if (window.scrollY > 30) nav.classList.add('scrolled');
+            else nav.classList.remove('scrolled');
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+    })();
+</script>
+{% block script %}{% endblock %}
+</body>
+</html>

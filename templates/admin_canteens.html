@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}窗口管理 —— 今天吃点啥{% endblock %}
+{% block bodyclass %}page-plain{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>🏬 食堂窗口管理</h1>
+        <p>管理员专用：新增、编辑、删除两大食堂的商家窗口</p>
+    </div>
+
+    <div class="filter-bar">
+        <div class="fi" style="flex:1">
+            <label>搜索窗口</label>
+            <input class="input" id="cSearch" placeholder="输入窗口名称 / 简介关键字，实时过滤" autocomplete="off">
+        </div>
+        <div class="fi" style="flex:1">
+            <label>说明</label>
+            <div style="font-size:13px;color:var(--text2);padding-top:6px">
+                删除窗口会<b style="color:var(--danger)">级联删除</b>其下菜品及全部相关记录/评论/收藏，请谨慎操作
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="openForm()">＋ 新增窗口</button>
+    </div>
+
+    <div id="canteenList">
+        <div class="card" style="padding:24px"><div class="empty"><div class="e-icon">🏬</div><p>加载中…</p></div></div>
+    </div>
+</div>
+
+<!-- 新增/编辑浮窗 -->
+<div class="draw-modal" id="formModal">
+    <div class="draw-modal-card" style="max-width:420px">
+        <button class="draw-modal-close" onclick="closeForm()" title="关闭">✕</button>
+        <div class="draw-modal-head" id="formTitle">＋ 新增窗口</div>
+        <div style="padding:22px 24px 24px;text-align:left">
+            <div class="field" style="margin-bottom:14px">
+                <label style="font-size:13px;color:var(--text2)">窗口名称 <b style="color:#D32F2F">*</b></label>
+                <input class="input" id="wName" maxlength="30" placeholder="例如：黄焖鸡米饭">
+            </div>
+            <div class="field" style="margin-bottom:14px">
+                <label style="font-size:13px;color:var(--text2)">所属位置 <b style="color:#D32F2F">*</b></label>
+                <select class="input" id="wLocation">
+                    <option value="北山苑">北山苑（3F）</option>
+                    <option value="汇百味">汇百味（2F）</option>
+                    <option value="食堂">食堂（1F）</option>
+                </select>
+            </div>
+            <div class="field" style="margin-bottom:18px">
+                <label style="font-size:13px;color:var(--text2)">窗口简介</label>
+                <input class="input" id="wDesc" maxlength="60" placeholder="选填，如：现拉现煮，汤清面劲">
+            </div>
+            <button class="btn btn-cta btn-block" id="wSave">保存</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+let editingId = null;   // null = 新增模式
+
+async function load() {
+    const res = await api('/api/canteens');
+    if (!res || res.code !== 0) return;
+    // 搜索过滤：匹配窗口名称 / 简介 / 所属食堂
+    const kw = (document.getElementById('cSearch').value || '').trim().toLowerCase();
+    const filtered = res.data.filter(c => !kw
+        || c.name.toLowerCase().includes(kw)
+        || (c.description || '').toLowerCase().includes(kw)
+        || (c.location || '').toLowerCase().includes(kw));
+    document.getElementById('canteenList').innerHTML = filtered.length ? Object.entries(
+        filtered.reduce((g, c) => {
+            const k = `${c.location} ${c.floor}`;
+            (g[k] = g[k] || []).push(c);
+            return g;
+        }, {})
+    ).map(([g, cs]) => `
+        <div class="card" style="margin-bottom:18px">
+            <div class="card-title"><span class="dot"></span>${esc(g)}（${cs.length} 个窗口）</div>
+            ${cs.map(c => `
+                <div class="record-item">
+                    <div class="record-icon" style="display:grid;place-items:center;font-size:22px">🏬</div>
+                    <div class="record-main">
+                        <div class="record-name">${esc(c.name)}</div>
+                        <div class="record-sub">${esc(c.description || '暂无简介')} · ${c.dish_count} 道菜</div>
+                    </div>
+                    <button class="btn btn-outline" style="padding:5px 12px;font-size:13px"
+                            onclick="openForm(${c.id}, '${esc(c.name)}', '${esc(c.location)}', '${esc(c.floor)}', '${esc(c.description || '')}')">编辑</button>
+                    <button class="btn btn-outline" style="padding:5px 12px;font-size:13px;color:var(--danger)"
+                            onclick="removeCanteen(${c.id}, '${esc(c.name)}', ${c.dish_count})">删除</button>
+                </div>`).join('')}
+        </div>`).join('')
+        : '<div class="card" style="padding:24px"><div class="empty"><div class="e-icon">🔍</div><p>没有匹配的窗口</p></div></div>';
+}
+
+document.getElementById('cSearch').addEventListener('input', load);
+
+const FLOOR_MAP = { '北山苑': '3F', '汇百味': '2F', '食堂': '1F' };   // 位置 → 楼层自动映射
+
+function openForm(id, name, location, floor, desc) {
+    editingId = id || null;
+    document.getElementById('formTitle').textContent = editingId ? '✏️ 编辑窗口' : '＋ 新增窗口';
+    document.getElementById('wName').value = name || '';
+    // 兼容旧数据：floor 反推 location（避免下拉里没有的位置）
+    document.getElementById('wLocation').value =
+        FLOOR_MAP[location] ? location : (FLOOR_MAP[floor] ? location : '北山苑');
+    document.getElementById('wDesc').value = desc || '';
+    document.getElementById('formModal').classList.add('show');
+}
+window.openForm = openForm;
+
+function closeForm() { document.getElementById('formModal').classList.remove('show'); }
+window.closeForm = closeForm;
+document.getElementById('formModal').addEventListener('click', e => {
+    if (e.target.id === 'formModal') closeForm();
+});
+
+document.getElementById('wSave').onclick = async () => {
+    const location = document.getElementById('wLocation').value;
+    const payload = {
+        name: document.getElementById('wName').value.trim(),
+        location: location,
+        floor: FLOOR_MAP[location],          // 楼层由位置自动映射
+        description: document.getElementById('wDesc').value.trim()
+    };
+    if (!payload.name) { toast('请填写窗口名称', 'err'); return; }
+    const res = editingId
+        ? await put('/api/canteens/' + editingId, payload)
+        : await post('/api/canteens', payload);
+    if (res && res.code === 0) {
+        toast(res.msg, 'ok');
+        closeForm();
+        load();
+    }
+};
+
+window.removeCanteen = async function (id, name, count) {
+    const msg = count > 0
+        ? `确定删除「${name}」吗？\n其下 ${count} 道菜品及相关记录/评论/收藏将一并删除！`
+        : `确定删除「${name}」吗？`;
+    if (!confirm(msg)) return;
+    const res = await del('/api/canteens/' + id);
+    if (res && res.code === 0) { toast(res.msg, 'ok'); load(); }
+};
+
+load();
+</script>
+{% endblock %}

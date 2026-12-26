@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}用餐记录 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>📝 我的用餐记录</h1>
+        <p>在抽签页点「就吃这个」会自动记录在这里，也可以手动补录</p>
+        <button class="btn btn-primary" onclick="openAdd()">＋ 补录一顿</button>
+    </div>
+
+    <!-- 月份切换 + 小计 -->
+    <div class="filter-bar">
+        <div class="fi">
+            <label>选择月份</label>
+            <input class="input" type="month" id="monthPicker">
+        </div>
+        <div class="fi" style="flex:2">
+            <label>本月小结</label>
+            <div style="font-size:15px;padding-top:4px">
+                共 <b id="cnt" style="color:var(--brand)">0</b> 顿 ·
+                合计 <b id="sum" style="color:var(--brand);font-size:18px">¥0.00</b>
+            </div>
+        </div>
+        <a class="btn btn-primary" href="/draw">🎲 去抽一个</a>
+        <a class="btn btn-outline" href="/bill">📊 看月账单</a>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+        <div id="list">
+            <div class="empty"><div class="e-icon">🍽️</div><p>加载中…</p></div>
+        </div>
+    </div>
+</div>
+
+<!-- 补录浮窗 -->
+<div class="draw-modal" id="addModal">
+    <div class="draw-modal-card" style="max-width:400px">
+        <button class="draw-modal-close" onclick="closeAdd()" title="关闭">✕</button>
+        <div class="draw-modal-head">＋ 手动补录一顿</div>
+        <div style="padding:20px 22px 22px;text-align:left">
+            <div class="field" style="margin-bottom:14px;position:relative">
+                <label style="font-size:13px;color:var(--text2)">选一道菜 <span style="color:var(--text3)">（支持搜索）</span></label>
+                <input class="input" id="mDishSearch" placeholder="输入菜名搜索，如「牛肉」" autocomplete="off">
+                <input type="hidden" id="mDish">
+                <div id="mDishList" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;
+                     background:#fff;border:1.5px solid #FFD9A0;border-radius:10px;margin-top:4px;
+                     max-height:210px;overflow-y:auto;box-shadow:0 10px 24px rgba(60,40,10,.18)"></div>
+            </div>
+            <div class="field" style="margin-bottom:14px">
+                <label style="font-size:13px;color:var(--text2)">餐次</label>
+                <select class="input" id="mMeal">
+                    <option>早餐</option><option selected>午餐</option>
+                    <option>晚餐</option><option>夜宵</option>
+                </select>
+            </div>
+            <div class="field" style="margin-bottom:18px">
+                <label style="font-size:13px;color:var(--text2)">备注</label>
+                <input class="input" id="mNote" placeholder="选填，如「加了个鸡腿」">
+            </div>
+            <button class="btn btn-cta btn-block" id="mSubmit">✅ 添加记录</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const picker = document.getElementById('monthPicker');
+picker.value = new Date().toISOString().slice(0, 7);
+
+async function load() {
+    const res = await api('/api/records?month=' + picker.value);
+    if (!res || res.code !== 0) return;
+
+    const data = res.data;
+    const sum = data.reduce((s, r) => s + r.price, 0);
+    document.getElementById('cnt').textContent = data.length;
+    document.getElementById('sum').textContent = price(sum);
+
+    if (!data.length) {
+        document.getElementById('list').innerHTML =
+            `<div class="empty"><div class="e-icon">🍚</div>
+             <p>本月还没有用餐记录</p>
+             <a class="btn btn-primary" href="/draw">去抽一个</a></div>`;
+        return;
+    }
+
+    // 按日期分组
+    const groups = {};
+    data.forEach(r => {
+        const day = String(r.eaten_at).slice(0, 10);
+        (groups[day] = groups[day] || []).push(r);
+    });
+
+    document.getElementById('list').innerHTML = Object.keys(groups).map(day => {
+        const daySum = groups[day].reduce((s, r) => s + r.price, 0);
+        const week = ['周日','周一','周二','周三','周四','周五','周六'][new Date(day).getDay()];
+        return `
+        <div class="day-group">${day} ${week} · 小计 ${price(daySum)}</div>
+        ${groups[day].map(r => `
+            <div class="record-item">
+                <div class="record-icon">${dishImage(r)}</div>
+                <div class="record-main">
+                    <div class="record-name">${esc(r.dish_name)}
+                        <span class="tag" style="margin-left:6px">${esc(r.meal_type)}</span>
+                    </div>
+                    <div class="record-sub">${esc(r.canteen_name)} · ${esc(String(r.eaten_at).slice(11,16))}
+                        ${r.note ? ' · ' + esc(r.note) : ''}</div>
+                </div>
+                <div class="record-price">${price(r.price)}</div>
+                <button class="btn btn-outline" style="padding:5px 12px;font-size:13px"
+                        onclick="removeRecord(${r.id})">删除</button>
+            </div>`).join('')}`;
+    }).join('');
+}
+
+window.removeRecord = async function (id) {
+    if (!confirm('确定删除这条记录吗？')) return;
+    const res = await del('/api/records/' + id);
+    if (res && res.code === 0) { toast('已删除', 'ok'); load(); }
+};
+
+picker.addEventListener('change', load);
+
+/* ---------- 补录浮窗 ---------- */
+function openAdd() {
+    document.getElementById('mDish').value = '';
+    document.getElementById('mDishSearch').value = '';
+    document.getElementById('mDishList').style.display = 'none';
+    document.getElementById('addModal').classList.add('show');
+}
+window.openAdd = openAdd;
+
+function closeAdd() {
+    document.getElementById('addModal').classList.remove('show');
+}
+window.closeAdd = closeAdd;
+document.getElementById('addModal').addEventListener('click', e => {
+    if (e.target.id === 'addModal') closeAdd();
+});
+
+document.getElementById('mSubmit').onclick = async () => {
+    const dishId = document.getElementById('mDish').value;
+    if (!dishId) { toast('请先选择菜品', 'err'); return; }
+    const res = await post('/api/records', {
+        dish_id: Number(dishId),
+        meal_type: document.getElementById('mMeal').value,
+        note: document.getElementById('mNote').value
+    });
+    if (res && res.code === 0) {
+        toast('已添加', 'ok');
+        document.getElementById('mNote').value = '';
+        closeAdd();
+        load();
+    }
+};
+
+/* ---------- 选菜搜索框 ---------- */
+let allDishes = [];   // 缓存全部菜品
+const dishSearch = document.getElementById('mDishSearch');
+const dishList = document.getElementById('mDishList');
+
+function renderDishList(keyword) {
+    const kw = (keyword || '').trim().toLowerCase();
+    const hits = allDishes.filter(d =>
+        !kw || d.name.toLowerCase().includes(kw) || (d.tags || '').includes(kw)).slice(0, 30);
+    if (!hits.length) {
+        dishList.innerHTML = '<div style="padding:12px;color:var(--text3);font-size:13px;text-align:center">没有匹配的菜品</div>';
+        return;
+    }
+    dishList.innerHTML = hits.map(d => `
+        <div class="dish-opt" data-id="${d.id}" data-name="${esc(d.name)}"
+             style="padding:8px 12px;font-size:13.5px;cursor:pointer;display:flex;justify-content:space-between;gap:8px">
+            <span>${esc(d.name)}</span>
+            <span style="color:var(--text3);font-size:12px;flex:none">¥${Number(d.price).toFixed(1)} · ${esc(d.canteen_name || '')}</span>
+        </div>`).join('');
+}
+
+dishSearch.addEventListener('input', () => {
+    document.getElementById('mDish').value = '';   // 修改关键词后需重选
+    renderDishList(dishSearch.value);
+    dishList.style.display = 'block';
+});
+dishSearch.addEventListener('focus', () => {
+    renderDishList(dishSearch.value);
+    dishList.style.display = 'block';
+});
+dishList.addEventListener('mousedown', e => {
+    const opt = e.target.closest('.dish-opt');
+    if (!opt) return;
+    e.preventDefault();
+    document.getElementById('mDish').value = opt.dataset.id;
+    dishSearch.value = opt.dataset.name;
+    dishList.style.display = 'none';
+});
+document.addEventListener('click', e => {
+    if (!e.target.closest('#mDishSearch') && !e.target.closest('#mDishList'))
+        dishList.style.display = 'none';
+});
+
+(async function init() {
+    const res = await api('/api/dishes');
+    if (res && res.code === 0) allDishes = res.data;
+    load();
+})();
+</script>
+{% endblock %}

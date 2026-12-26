@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑菜品' if edit else '新增菜品' }} · 今天吃点啥{% endblock %}
+{% block bodyclass %}page-plain{% endblock %}
+{% block head %}
+<style>
+  .form-card {
+    max-width: 720px;
+    margin: 0 auto;
+    background: rgba(255,255,255,.75);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 22px;
+    border: 1px solid rgba(255,255,255,.6);
+    box-shadow: var(--shadow-lg);
+    padding: 36px;
+  }
+  .field { margin-bottom: 18px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text1);
+    margin-bottom: 6px;
+    letter-spacing: .3px;
+  }
+  .field label .req { color: #D32F2F; margin-left: 2px; }
+  .field input[type=text],
+  .field input[type=number],
+  .field select,
+  .field textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 12px;
+    background: rgba(255,255,255,.95);
+    font-size: 14px;
+    outline: none;
+    transition: all .2s;
+    font-family: inherit;
+    box-sizing: border-box;
+  }
+  .field textarea { min-height: 80px; resize: vertical; }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(255,122,69,.15);
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .meal-checks { display: flex; gap: 8px; flex-wrap: wrap; }
+  .meal-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid rgba(0,0,0,.08);
+    border-radius: 999px;
+    cursor: pointer;
+    background: #fff;
+    transition: all .15s;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .meal-checks input { display: none; }
+  .meal-checks input:checked + span,
+  .meal-checks label:has(input:checked) {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  /* 简化版用 :checked */
+  .meal-checks label.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+  .image-uploader {
+    border: 2px dashed rgba(255,122,69,.35);
+    border-radius: 14px;
+    padding: 24px;
+    text-align: center;
+    background: rgba(255,247,237,.4);
+    cursor: pointer;
+    transition: all .2s;
+    position: relative;
+  }
+  .image-uploader:hover { background: rgba(255,247,237,.7); border-color: var(--primary); }
+  .image-uploader input[type=file] {
+    position: absolute; inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .image-uploader .preview {
+    max-width: 200px;
+    max-height: 200px;
+    border-radius: 12px;
+    margin: 0 auto;
+    display: block;
+    object-fit: cover;
+  }
+  .image-uploader .placeholder { color: var(--text3); font-size: 13px; }
+  .image-uploader .placeholder .icon { font-size: 36px; display: block; margin-bottom: 6px; }
+  .image-uploader .clear-btn {
+    position: absolute;
+    top: 8px; right: 8px;
+    background: rgba(0,0,0,.6);
+    color: #fff;
+    border: 0;
+    border-radius: 50%;
+    width: 26px; height: 26px;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 26px;
+    display: none;
+  }
+
+  .form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(0,0,0,.06); }
+  .hint { font-size: 12px; color: var(--text3); margin-top: 4px; }
+</style>
+{% endblock %}
+
+{% block body %}
+<main class="container" style="padding:120px 24px 60px;">
+  <header style="margin-bottom:24px;display:flex;align-items:center;gap:12px">
+    <a href="/admin/dishes" style="color:var(--text3);text-decoration:none;font-size:14px">← 返回列表</a>
+  </header>
+
+  <div class="form-card">
+    <h1 style="font-size:26px;color:var(--text1);margin:0 0 6px;font-weight:700">
+      {{ '编辑菜品' if edit else '新增菜品' }}
+    </h1>
+    <p style="color:var(--text3);margin:0 0 28px;font-size:14px">
+      填写学校真实菜品信息，上传照片后会立即出现在用户端的菜单和抽签里
+    </p>
+
+    <form id="dish-form" enctype="multipart/form-data">
+      <div class="field">
+        <label>菜品图片 <span style="color:var(--text3);font-weight:400">（可选，jpg/png/webp/gif，≤5MB）</span></label>
+        <div class="image-uploader" id="uploader">
+          <div id="upload-placeholder" class="placeholder">
+            <span class="icon">📷</span>
+            点击或拖拽上传菜品照片<br>
+            <span style="font-size:12px">建议尺寸 800×800，显示更清晰</span>
+          </div>
+          <img id="upload-preview" class="preview" style="display:none">
+          <button type="button" class="clear-btn" id="clear-image" title="移除图片">×</button>
+          <input type="file" name="image" id="image-input" accept="image/*">
+        </div>
+        <input type="hidden" name="remove_image" id="remove-image" value="0">
+      </div>
+
+      <div class="field">
+        <label>菜名 <span class="req">*</span></label>
+        <input type="text" name="name" id="f-name" required maxlength="40" placeholder="例如：红烧肉盖浇饭">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>价格（元） <span class="req">*</span></label>
+          <input type="number" name="price" id="f-price" step="0.5" min="0.5" max="999" required placeholder="例如：14">
+        </div>
+        <div class="field">
+          <label>估算热量（千卡）</label>
+          <input type="number" name="calories" id="f-calories" min="0" max="3000" placeholder="可选，例如：780">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>所属窗口 <span class="req">*</span></label>
+          <select name="canteen_id" id="f-canteen" required>
+            <option value="">请选择窗口...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>餐品分类</label>
+          <select name="category" id="f-category">
+            <option value="中餐">中餐</option>
+            <option value="快餐">快餐</option>
+            <option value="饮品">饮品</option>
+            <option value="甜品">甜品</option>
+            <option value="小吃">小吃</option>
+            <option value="素食">素食</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>占位 emoji <span style="color:var(--text3);font-weight:400">（无图时显示）</span></label>
+        <input type="text" name="emoji" id="f-emoji" maxlength="4" placeholder="🍚">
+      </div>
+
+      <div class="field">
+        <label>适合餐次</label>
+        <div class="meal-checks" id="meal-checks">
+          <label><input type="checkbox" name="meal_types_cb" value="早"> 早餐</label>
+          <label><input type="checkbox" name="meal_types_cb" value="午"> 午餐</label>
+          <label><input type="checkbox" name="meal_types_cb" value="晚"> 晚餐</label>
+          <label><input type="checkbox" name="meal_types_cb" value="夜宵"> 夜宵</label>
+        </div>
+        <input type="hidden" name="meal_types" id="f-meal-types">
+      </div>
+
+      <div class="field">
+        <label>菜品描述</label>
+        <textarea name="description" id="f-desc" maxlength="200" placeholder="例如：肥瘦相间，酱汁浓郁，配米饭一绝"></textarea>
+      </div>
+
+      <div class="form-actions">
+        <a href="/admin/dishes" class="btn btn-outline">取消</a>
+        <button type="submit" class="btn btn-primary" id="submit-btn">{{ '保存修改' if edit else '＋ 新增菜品' }}</button>
+      </div>
+    </form>
+  </div>
+</main>
+{% endblock %}
+
+{% block script %}
+<script>
+  const editMode = {{ 'true' if edit else 'false' }};
+  const dishId = {{ dish_id|tojson }};
+  let currentImageUrl = '';
+  let mealTypes = ['午', '晚'];
+
+  async function init() {
+    // 加载窗口（按食堂分组：北山苑 3F / 汇百味 2F → 商家窗口）
+    const cr = await fetch('/api/canteens').then(r => r.json());
+    const sel = document.getElementById('f-canteen');
+    const groups = {};
+    (cr.data || []).forEach(c => {
+      const g = `${c.location} ${c.floor}`;
+      (groups[g] = groups[g] || []).push(c);
+    });
+    Object.entries(groups).forEach(([g, cs]) => {
+      const og = document.createElement('optgroup');
+      og.label = g;
+      cs.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id; o.textContent = c.name;
+        og.appendChild(o);
+      });
+      sel.appendChild(og);
+    });
+
+    // 编辑模式：加载菜品数据
+    if (editMode && dishId) {
+      const r = await fetch(`/api/dishes/${dishId}`).then(r => r.json());
+      if (r.code === 0 && r.data && r.data.dish) {
+        const d = r.data.dish;
+        document.getElementById('f-name').value = d.name || '';
+        document.getElementById('f-price').value = d.price || '';
+        document.getElementById('f-calories').value = d.calories || '';
+        document.getElementById('f-canteen').value = d.canteen_id || '';
+        document.getElementById('f-category').value = d.category || '中餐';
+        document.getElementById('f-emoji').value = d.emoji || '🍚';
+        window.__keepTags = d.tags || '';   // 编辑时保留原口味标签
+        document.getElementById('f-desc').value = d.description || '';
+        mealTypes = (d.meal_types || '午,晚').split(',').filter(Boolean);
+        syncMealChecks();
+        if (d.image_url) {
+          showPreview(d.image_url);
+          currentImageUrl = d.image_url;
+        }
+      }
+    } else {
+      document.getElementById('f-emoji').value = '🍚';
+      syncMealChecks();
+    }
+
+    // 图片预览
+    document.getElementById('image-input').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { toast('图片不能超过 5MB'); e.target.value = ''; return; }
+      const reader = new FileReader();
+      reader.onload = ev => { showPreview(ev.target.result); document.getElementById('remove-image').value = '0'; };
+      reader.readAsDataURL(file);
+    });
+
+    // 移除图片
+    document.getElementById('clear-image').addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      document.getElementById('image-input').value = '';
+      document.getElementById('upload-preview').style.display = 'none';
+      document.getElementById('upload-placeholder').style.display = 'block';
+      document.getElementById('clear-image').style.display = 'none';
+      document.getElementById('remove-image').value = '1';
+      currentImageUrl = '';
+    });
+
+    // 餐次 checkbox
+    document.querySelectorAll('#meal-checks input[type=checkbox]').forEach(cb => {
+      cb.addEventListener('change', syncMealChecks);
+    });
+
+    // 提交
+    document.getElementById('dish-form').addEventListener('submit', submitForm);
+  }
+
+  function syncMealChecks() {
+    document.querySelectorAll('#meal-checks label').forEach(label => {
+      const cb = label.querySelector('input');
+      label.classList.toggle('on', cb.checked);
+    });
+    const selected = Array.from(document.querySelectorAll('#meal-checks input:checked')).map(c => c.value);
+    document.getElementById('f-meal-types').value = selected.join(',') || '午,晚';
+  }
+
+  function showPreview(src) {
+    const img = document.getElementById('upload-preview');
+    img.src = src; img.style.display = 'block';
+    document.getElementById('upload-placeholder').style.display = 'none';
+    document.getElementById('clear-image').style.display = 'block';
+  }
+
+  async function submitForm(e) {
+    e.preventDefault();
+    const form = e.target;
+    const fd = new FormData(form);
+    // 移除多选框字段，统一用 hidden meal_types
+    fd.delete('meal_types_cb');
+    // 没选餐次则默认午晚
+    if (!fd.get('meal_types')) fd.set('meal_types', '午,晚');
+    // 表单已无口味标签输入，编辑时保留菜品原有标签不被清空
+    if (editMode) fd.set('tags', window.__keepTags || '');
+
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    btn.textContent = '提交中...';
+
+    const url = editMode ? `/api/dishes/${dishId}` : '/api/dishes';
+    const method = editMode ? 'PUT' : 'POST';
+    try {
+      const r = await fetch(url, { method, body: fd }).then(r => r.json());
+      if (r.code === 0) {
+        toast(r.msg || '保存成功');
+        setTimeout(() => location.href = '/admin/dishes', 600);
+      } else {
+        toast(r.msg || '提交失败');
+        btn.disabled = false;
+        btn.textContent = editMode ? '保存修改' : '＋ 新增菜品';
+      }
+    } catch (err) {
+      toast('网络错误，请重试');
+      btn.disabled = false;
+      btn.textContent = editMode ? '保存修改' : '＋ 新增菜品';
+    }
+  }
+
+  init();
+</script>
+{% endblock %}

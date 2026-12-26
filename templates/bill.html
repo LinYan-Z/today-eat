@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}月账单 —— 今天吃点啥{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="page-head">
+        <h1>📊 我的月账单</h1>
+        <p>基于真实菜品价格自动统计，看看这个月在食堂花了多少</p>
+    </div>
+
+    <!-- 月份选择 -->
+    <div class="filter-bar">
+        <div class="fi">
+            <label>账单月份</label>
+            <input class="input" type="month" id="monthPicker">
+        </div>
+        <div class="fi" style="flex:2">
+            <label>环比上月</label>
+            <div id="changeBox" style="font-size:15px;padding-top:4px">--</div>
+        </div>
+        <div class="fi" style="flex:1.2">
+            <label>本月卡路里</label>
+            <div id="calBox" style="font-size:15px;font-weight:600;padding-top:4px">--</div>
+        </div>
+    </div>
+
+    <!-- 核心数字 -->
+    <section class="grid-stat" style="margin-bottom:24px">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#FFF3ED">💰</div>
+            <div><div class="stat-num" id="total">--</div><div class="stat-label">本月总支出</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#E6F4FF">🍚</div>
+            <div><div class="stat-num" id="count">--</div><div class="stat-label">用餐次数</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#E8F8E4">📈</div>
+            <div><div class="stat-num" id="avg">--</div><div class="stat-label">单均消费</div></div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon" style="background:#F3EDFD">📅</div>
+            <div><div class="stat-num" id="perday">--</div><div class="stat-label">日均消费</div></div>
+        </div>
+    </section>
+
+    <!-- 每日消费趋势 -->
+    <section class="card" style="margin-bottom:22px">
+        <div class="card-title"><span class="dot"></span>每日消费趋势</div>
+        <div id="dailyChart"></div>
+    </section>
+
+    <div class="two-col" style="margin-bottom:22px">
+        <!-- 按窗口分布 -->
+        <div class="card">
+            <div class="card-title"><span class="dot"></span>钱都花在哪个窗口</div>
+            <div id="canteenChart"></div>
+        </div>
+
+        <!-- 按餐次分布 -->
+        <div class="card">
+            <div class="card-title"><span class="dot"></span>早中晚夜宵占比</div>
+            <div id="mealChart"></div>
+        </div>
+    </div>
+
+    <!-- 最常吃的菜 -->
+    <section class="card">
+        <div class="card-title"><span class="dot"></span>本月最常吃的菜</div>
+        <div id="topBox"></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+const picker = document.getElementById('monthPicker');
+picker.value = new Date().toISOString().slice(0, 7);
+
+async function load() {
+    const res = await api('/api/bill?month=' + picker.value);
+    if (!res || res.code !== 0) return;
+    const d = res.data;
+
+    document.getElementById('total').textContent = price(d.total);
+    document.getElementById('count').textContent = d.count + ' 顿';
+    document.getElementById('avg').textContent = price(d.avg);
+
+    const days = d.daily.length || 1;
+    document.getElementById('perday').textContent = price(d.total / days);
+
+    // 本月卡路里
+    document.getElementById('calBox').textContent =
+        (d.calories || 0).toLocaleString() + ' 千卡';
+
+    // 环比
+    const up = d.change >= 0;
+    document.getElementById('changeBox').innerHTML = d.prev_total
+        ? `上月 ${price(d.prev_total)}
+           <span style="color:${up ? 'var(--danger)' : 'var(--green)'};font-weight:600">
+             ${up ? '↑' : '↓'} ${Math.abs(d.change)}%
+           </span>
+           <span style="color:var(--text3);font-size:12px">（${up ? '比上月多花' : '比上月少花'}）</span>`
+        : '<span style="color:var(--text3)">上月无数据</span>';
+
+    // 每日趋势折线
+    document.getElementById('dailyChart').innerHTML = d.daily.length
+        ? lineChart(d.daily)
+        : '<div class="empty"><p>暂无数据</p></div>';
+
+    // 窗口分布环形图
+    document.getElementById('canteenChart').innerHTML = d.by_canteen.length
+        ? donutChart(d.by_canteen.map(c => ({ name: c.name, total: c.total })))
+        : '<div class="empty"><p>暂无数据</p></div>';
+
+    // 餐次分布条形图
+    document.getElementById('mealChart').innerHTML = d.by_meal.length
+        ? barChart(d.by_meal.map(m => ({ name: m.name, value: Number(m.total.toFixed(2)) })),
+                   { fmt: v => price(v) })
+        : '<div class="empty"><p>暂无数据</p></div>';
+
+    // 最常吃的菜
+    document.getElementById('topBox').innerHTML = d.top_dishes.length
+        ? d.top_dishes.map((t, i) => `
+            <div class="rank-item">
+                <div class="rank-no ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div>
+                <div class="bill-thumb">${dishImage(t)}</div>
+                <div class="rank-main">
+                    <div>${esc(t.name)}</div>
+                    <div style="font-size:12px;color:var(--text3)">吃了 ${t.cnt} 次 · 累计 ${price(t.total)}</div>
+                </div>
+            </div>`).join('')
+        : '<div class="empty"><p>本月还没有记录</p></div>';
+}
+
+picker.addEventListener('change', load);
+load();
+</script>
+{% endblock %}
